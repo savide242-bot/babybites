@@ -16,7 +16,8 @@ import {
   ShieldCheck, 
   Repeat, 
   Bookmark,
-  Trophy 
+  Trophy,
+  Download 
 } from "lucide-react";
 import { Link, useLocation, useNavigate } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
@@ -54,6 +55,7 @@ export const Header = () => {
     { to: "/achievements", label: "Achievements & Medals", icon: Trophy },
     { to: "/leaderboard", label: "Weekly Leaderboard", icon: Trophy },
     { to: "/growth", label: "Growth & Milestones", icon: TrendingUp },
+    { to: "/install", label: "Install Mobile App (PWA)", icon: Download },
     { to: "/settings", label: "Settings", icon: Settings },
   ];
 
