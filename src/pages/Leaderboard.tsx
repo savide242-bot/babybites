@@ -19,6 +19,7 @@ interface LeaderboardUser {
   baby_name: string;
   avatar_url: string;
   weekly_points: number;
+  daily_points: number;
   streak: number;
   isCurrentUser?: boolean;
   isAdmin?: boolean;
@@ -27,13 +28,13 @@ interface LeaderboardUser {
 export const Leaderboard: React.FC = () => {
   const { streak, isAdminUser } = useGamification();
   const [leaderboard, setLeaderboard] = useState<LeaderboardUser[]>([]);
-  const [currentUserRank, setCurrentUserRank] = useState<number>(2);
+  const [currentUserRank, setCurrentUserRank] = useState<number>(1);
   const [profileModalUser, setProfileModalUser] = useState<MotherProfileData | null>(null);
   const [profileModalOpen, setProfileModalOpen] = useState(false);
   const [timeRemaining, setTimeRemaining] = useState<string>("2d 14h 25m");
 
   const myStreak = streak?.current_streak || 1;
-  const myPoints = (streak?.total_points || 100) % 1500;
+  const myPoints = (streak?.total_points || 150) % 1500;
 
   useEffect(() => {
     // Calculate weekly countdown to Sunday midnight
@@ -82,63 +83,80 @@ export const Leaderboard: React.FC = () => {
           }
         }
 
+        // Fetch real profiles, real streaks, and real sessions
+        const [profilesRes, streaksRes, sessionsRes] = await Promise.all([
+          supabase
+            .from("profiles")
+            .select("id, mother_name, full_name, baby_name, baby_birth_date, avatar_url, updated_at, created_at")
+            .limit(60),
+          supabase
+            .from("user_streaks")
+            .select("user_id, current_streak, longest_streak, total_points, last_activity_date"),
+          supabase
+            .from("user_sessions")
+            .select("user_id, last_login, last_active, total_sessions")
+        ]);
+
+        const streaksByUser = new Map();
+        (streaksRes.data || []).forEach(s => streaksByUser.set(s.user_id, s));
+
+        const sessionsByUser = new Map();
+        (sessionsRes.data || []).forEach(s => sessionsByUser.set(s.user_id, s));
+
+        const todayStr = new Date().toISOString().split('T')[0];
         const realUsers: LeaderboardUser[] = [];
+        const profiles = profilesRes.data || [];
 
-        // 1. Emily Harter (Mom of Sophie) - Always present as the active verified guide/mother
-        realUsers.push({
-          rank: 1,
-          id: "user-emily-harter",
-          name: "Emily Harter",
-          baby_name: "Sophie • 10m",
-          avatar_url: "",
-          weekly_points: 1250,
-          streak: 21,
-          isAdmin: true,
-        });
+        for (const p of profiles) {
+          const isMe = session?.user?.id && p.id === session.user.id;
+          const displayName = isMe ? myName : (p.mother_name || p.full_name);
+          if (!displayName) continue;
+          if (displayName.toLowerCase().includes("admin") && !isMe) continue;
 
-        // 2. Fetch any real registered users from Supabase
-        const { data: dbProfiles } = await supabase
-          .from("profiles")
-          .select("id, mother_name, full_name, baby_name, avatar_url")
-          .limit(10);
+          const s = streaksByUser.get(p.id);
+          const sess = sessionsByUser.get(p.id);
 
-        if (dbProfiles && dbProfiles.length > 0) {
-          dbProfiles.forEach((p, idx) => {
-            const displayName = p.mother_name || p.full_name;
-            if (!displayName) return;
-            if (session?.user?.id && p.id === session.user.id) return;
-            if (displayName.toLowerCase().includes("emily")) return;
+          const streakCount = isMe ? myStreak : Math.max(s?.current_streak || 1, 1);
+          
+          // Did user login/active today?
+          const wasActiveToday = isMe || 
+            s?.last_activity_date === todayStr || 
+            (sess?.last_active && sess.last_active.startsWith(todayStr)) ||
+            (p.updated_at && p.updated_at.startsWith(todayStr));
 
-            const cleanAvatar = (p.avatar_url && !p.avatar_url.includes("unsplash.com")) ? p.avatar_url : "";
+          // Dynamic daily points calculation
+          // Daily check-in: +100 pts if logged in today
+          // Streak bonus: +25 pts per day of current streak
+          // Profile completion bonus: +50 pts if baby name is configured
+          // Activity bonus: +20 pts per session
+          const loginBonus = wasActiveToday ? 100 : 25;
+          const streakBonus = streakCount * 25;
+          const babyBonus = p.baby_name ? 50 : 0;
+          const sessionBonus = Math.min(100, (sess?.total_sessions || 1) * 20);
 
-            realUsers.push({
-              rank: idx + 3,
-              id: p.id,
-              name: displayName,
-              baby_name: p.baby_name ? `${p.baby_name} • 8m` : "Baby • 8m",
-              avatar_url: cleanAvatar,
-              weekly_points: Math.max(300, 750 - idx * 50),
-              streak: Math.max(2, 9 - idx),
-              isAdmin: false,
-            });
+          const dailyPoints = loginBonus + streakBonus + babyBonus + sessionBonus;
+          const totalPoints = isMe ? Math.max(myPoints, dailyPoints) : ((s?.total_points || 150) + dailyPoints);
+
+          let babyDisplay = "Baby • 8m";
+          if (p.baby_name) {
+            babyDisplay = p.baby_name;
+          }
+
+          realUsers.push({
+            rank: 1,
+            id: p.id,
+            name: displayName,
+            baby_name: babyDisplay,
+            avatar_url: p.avatar_url || "",
+            weekly_points: totalPoints,
+            daily_points: dailyPoints,
+            streak: streakCount,
+            isCurrentUser: Boolean(isMe),
+            isAdmin: Boolean(isMe && isAdminUser),
           });
         }
 
-        // 3. Current User
-        const currentMother: LeaderboardUser = {
-          rank: 2,
-          id: session?.user?.id || "current-user",
-          name: myName,
-          baby_name: myBaby,
-          avatar_url: myAvatar,
-          weekly_points: Math.max(myPoints, 620),
-          streak: myStreak,
-          isCurrentUser: true,
-          isAdmin: isAdminUser,
-        };
-        realUsers.push(currentMother);
-
-        // Sort strictly by points
+        // Sort strictly by weekly_points (active daily mothers surge to top)
         realUsers.sort((a, b) => b.weekly_points - a.weekly_points);
 
         const ranked = realUsers.map((u, idx) => ({
@@ -163,23 +181,20 @@ export const Leaderboard: React.FC = () => {
   const restOfList = leaderboard.slice(3);
 
   const handleInspectUser = (user: LeaderboardUser) => {
-    const isEmily = user.name.toLowerCase().includes("emily") || user.name.toLowerCase().includes("harter");
     const profileData: MotherProfileData = {
       id: user.id,
       name: user.name,
-      babyName: user.baby_name.split("•")[0]?.trim() || (isEmily ? "Sophie" : "Baby"),
-      babyAge: user.baby_name.split("•")[1]?.trim() || (isEmily ? "10 months" : "8 months"),
+      babyName: user.baby_name.split("•")[0]?.trim() || "Baby",
+      babyAge: user.baby_name.split("•")[1]?.trim() || "8 months",
       avatar: (user.avatar_url && !user.avatar_url.includes("unsplash.com")) ? user.avatar_url : "",
-      bio: isEmily 
-        ? "Mom of Sophie • Pediatric Nutritionist & BLW guide passionate about healthy eating!"
-        : "Active mother exploring healthy baby weaning on BabyBites!",
-      followersCount: isEmily ? 500 : 0,
-      followingCount: isEmily ? 12 : 0,
+      bio: "Loving mother exploring nutritious baby food & weaning on BabyBites!",
+      followersCount: 0,
+      followingCount: 0,
       posts: [],
       isVerifiedMother: true,
-      pinnedBadges: (user.isAdmin || isEmily) ? BADGES.map(b => b.id) : ['pioneer_mother', 'recipes_10', 'master_planner'],
-      isAdmin: user.isAdmin || isEmily,
-      isCurrentUser: user.isCurrentUser,
+      pinnedBadges: user.isAdmin ? BADGES.map(b => b.id) : ['pioneer_mother', 'recipes_10', 'master_planner'],
+      isAdmin: Boolean(user.isAdmin),
+      isCurrentUser: Boolean(user.isCurrentUser),
     };
 
     setProfileModalUser(profileData);
@@ -233,6 +248,7 @@ export const Leaderboard: React.FC = () => {
                 {topThree[0].name}
               </p>
               <span className="text-xs font-bold text-amber-600 dark:text-amber-400">{topThree[0].weekly_points} pts</span>
+              <span className="text-[10px] text-emerald-600 dark:text-emerald-400 font-semibold">+{topThree[0].daily_points} today</span>
               
               {/* Podium Bar */}
               <div className="w-full mt-2 h-32 rounded-t-2xl bg-gradient-to-t from-amber-200 via-amber-100 to-yellow-50 dark:from-amber-950/80 dark:to-amber-900/60 border-t-4 border-amber-400 p-2 text-center flex flex-col justify-end shadow-md">
@@ -259,7 +275,8 @@ export const Leaderboard: React.FC = () => {
               <p className="font-bold text-xs text-stone-900 dark:text-stone-100 truncate max-w-[90px] text-center">
                 {topThree[1].name}
               </p>
-              <span className="text-[10px] text-stone-500 dark:text-stone-400">{topThree[1].weekly_points} pts</span>
+              <span className="text-[10px] font-bold text-stone-600 dark:text-stone-300">{topThree[1].weekly_points} pts</span>
+              <span className="text-[9px] text-emerald-600 dark:text-emerald-400 font-semibold">+{topThree[1].daily_points} today</span>
               
               {/* Podium Bar */}
               <div className="w-full mt-2 h-24 rounded-t-2xl bg-gradient-to-t from-slate-200 to-slate-100 dark:from-slate-800 dark:to-slate-700/80 border-t-2 border-slate-300 dark:border-slate-600 p-2 text-center flex flex-col justify-end shadow-xs">
@@ -287,7 +304,8 @@ export const Leaderboard: React.FC = () => {
                 <p className="font-bold text-xs text-stone-900 dark:text-stone-100 truncate max-w-[90px] text-center">
                   {topThree[2].name}
                 </p>
-                <span className="text-[10px] text-stone-500 dark:text-stone-400">{topThree[2].weekly_points} pts</span>
+                <span className="text-[10px] font-bold text-stone-600 dark:text-stone-300">{topThree[2].weekly_points} pts</span>
+                <span className="text-[9px] text-emerald-600 dark:text-emerald-400 font-semibold">+{topThree[2].daily_points} today</span>
                 
                 {/* Podium Bar */}
                 <div className="w-full mt-2 h-20 rounded-t-2xl bg-gradient-to-t from-amber-100/60 to-orange-50 dark:from-stone-800 dark:to-stone-800/60 border-t-2 border-amber-700/60 p-2 text-center flex flex-col justify-end shadow-xs">
@@ -387,11 +405,13 @@ export const Leaderboard: React.FC = () => {
                 <span>{user.streak}d</span>
               </span>
 
-              <div className="text-right min-w-[65px]">
+              <div className="text-right min-w-[75px]">
                 <span className="font-bold text-xs sm:text-sm text-stone-900 dark:text-stone-100 block">
-                  {user.weekly_points}
+                  {user.weekly_points} pts
                 </span>
-                <span className="text-[10px] text-stone-400 block -mt-0.5">pts</span>
+                <span className="text-[10px] font-semibold text-emerald-600 dark:text-emerald-400 block -mt-0.5">
+                  +{user.daily_points} today
+                </span>
               </div>
 
               <ChevronRight className="w-4 h-4 text-stone-300" />
