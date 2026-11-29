@@ -41,13 +41,23 @@ export const SubscriptionPaywallModal: React.FC = () => {
       }
 
       const meta = user.user_metadata || {};
+      
+      // Query full profile details
+      const { data: profile } = await supabase
+        .from("profiles")
+        .select("is_banned, banned_reason, subscription_plan, subscription_expires_at, is_vip, created_at, full_name, mother_name")
+        .eq("id", user.id)
+        .maybeSingle();
+
       const status = (meta.subscription_status || "").toLowerCase();
-      const plan = (meta.subscription_plan || "").toLowerCase();
-      const expiresAt = meta.subscription_expires_at ? new Date(meta.subscription_expires_at) : null;
+      const plan = (profile?.subscription_plan || meta.subscription_plan || "").toLowerCase();
+      
+      const rawExpiresAt = profile?.subscription_expires_at || meta.subscription_expires_at;
+      const expiresAt = rawExpiresAt ? new Date(rawExpiresAt) : null;
       const now = new Date();
 
-      if (meta.full_name || meta.mother_name) {
-        setMotherName(meta.mother_name || meta.full_name);
+      if (profile?.mother_name || profile?.full_name || meta.mother_name || meta.full_name) {
+        setMotherName(profile?.mother_name || profile?.full_name || meta.mother_name || meta.full_name);
       }
 
       if (meta.subscription_plan_name) {
@@ -56,21 +66,20 @@ export const SubscriptionPaywallModal: React.FC = () => {
         setPlanName("Annual Plan ($49.99/yr)");
       } else if (plan === "monthly") {
         setPlanName("Monthly Plan ($5.00/mo)");
-      } else if (plan === "trial") {
-        setPlanName("VIP Free Trial");
+      } else if (plan === "trial" || plan === "vip" || profile?.is_vip) {
+        setPlanName("VIP Free Trial (7 Days)");
       }
-
-      // Check profile
-      const { data: profile } = await supabase
-        .from("profiles")
-        .select("is_banned, banned_reason")
-        .eq("id", user.id)
-        .maybeSingle();
 
       const bannedReason = (profile?.banned_reason || meta.banned_reason || "").toLowerCase();
       const isProfileBanned = !!profile?.is_banned;
       const isStatusPastDue = status === "past_due" || status === "canceled";
-      const isTrialExpired = (plan === "trial" || status === "trial") && expiresAt && expiresAt < now;
+
+      // 7-day trial expiration check
+      const accountCreatedAt = new Date(profile?.created_at || user.created_at || Date.now());
+      const daysSinceCreation = (now.getTime() - accountCreatedAt.getTime()) / (1000 * 60 * 60 * 24);
+      
+      const isTrialPlan = plan === "trial" || status === "trial" || (!plan && profile?.is_vip);
+      const isTrialExpired = isTrialPlan && ((expiresAt && expiresAt < now) || daysSinceCreation >= 7);
       const isGeneralExpired = status === "expired" || (expiresAt && expiresAt < now);
 
       if (isTrialExpired || bannedReason.includes("trial")) {

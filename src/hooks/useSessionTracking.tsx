@@ -114,16 +114,30 @@ export const useSessionTracking = () => {
       }
     });
 
-    // Update last_active every 2 minutes
+    // Update last_active and track active minutes every 1 minute
     const activityInterval = setInterval(async () => {
-      const { data: { user } } = await supabase.auth.getUser();
-      if (user) {
-        await supabase
-          .from('user_sessions')
-          .update({ last_active: new Date().toISOString() })
-          .eq('user_id', user.id);
-      }
-    }, 2 * 60 * 1000);
+      if (typeof document !== 'undefined' && document.visibilityState === 'hidden') return;
+      try {
+        const { data: { user } } = await supabase.auth.getUser();
+        if (user) {
+          const { data: sess } = await supabase
+            .from('user_sessions')
+            .select('total_active_minutes')
+            .eq('user_id', user.id)
+            .maybeSingle();
+
+          const currentMins = Number(sess?.total_active_minutes || 0);
+
+          await supabase
+            .from('user_sessions')
+            .update({ 
+              last_active: new Date().toISOString(),
+              total_active_minutes: currentMins + 1
+            })
+            .eq('user_id', user.id);
+        }
+      } catch { /* silent */ }
+    }, 60 * 1000);
 
     return () => {
       subscription.unsubscribe();

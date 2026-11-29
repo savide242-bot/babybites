@@ -23,9 +23,10 @@ import { useToast } from '@/hooks/use-toast';
 import { 
   Search, Filter, Bell, BellOff, RefreshCw, ChevronLeft, ChevronRight,
   MoreHorizontal, Ban, Trash2, Shield, ShieldOff, Send, UserX, Baby, Eye, Clock, Globe, CheckCircle2,
-  UserPlus, Gift, Sparkles, KeyRound, Mail
+  UserPlus, Gift, Sparkles, KeyRound, Mail, ChefHat, Heart
 } from 'lucide-react';
 import BatchImportMothersModal, { INITIAL_FORM_MOTHERS } from './BatchImportMothersModal';
+import { getRecipeTitle } from '@/utils/recipeLookup';
 
 interface UserProfile {
   id: string;
@@ -42,6 +43,8 @@ interface UserProfile {
   last_login?: string;
   last_active?: string;
   total_sessions?: number;
+  total_active_minutes?: number;
+  preparedCount?: number;
   device_info?: string;
   hasPush?: boolean;
   isAdmin?: boolean;
@@ -82,6 +85,8 @@ const UserManagement = () => {
   const [selectedUser, setSelectedUser] = useState<UserProfile | null>(null);
   const [userRecipeViews, setUserRecipeViews] = useState<any[]>([]);
   const [userActivity, setUserActivity] = useState<any[]>([]);
+  const [userCookedMeals, setUserCookedMeals] = useState<any[]>([]);
+  const [userFavorites, setUserFavorites] = useState<any[]>([]);
   const [banReason, setBanReason] = useState('');
   const [notifyTitle, setNotifyTitle] = useState('');
   const [notifyBody, setNotifyBody] = useState('');
@@ -92,13 +97,14 @@ const UserManagement = () => {
 
   const fetchUsers = async () => {
     try {
-      const [profilesRes, sessionsRes, pushSubsRes, adminRolesRes, recipeViewsRes, badgesRes] = await Promise.all([
+      const [profilesRes, sessionsRes, pushSubsRes, adminRolesRes, recipeViewsRes, badgesRes, preparedMealsRes] = await Promise.all([
         supabase.from('profiles').select('*').order('created_at', { ascending: false }),
         supabase.from('user_sessions').select('*'),
         supabase.from('push_subscriptions').select('user_id'),
         supabase.from('user_roles').select('user_id').eq('role', 'admin'),
         supabase.from('recipe_views').select('user_id'),
         supabase.from('user_badges').select('user_id').eq('badge_id', 'verified_mother_badge'),
+        supabase.from('meal_plans').select('user_id').eq('prepared', true),
       ]);
 
       if (profilesRes.error) throw profilesRes.error;
@@ -107,9 +113,12 @@ const UserManagement = () => {
       const adminUserIds = new Set(adminRolesRes.data?.map(r => r.user_id) || []);
       const verifiedUserIds = new Set(badgesRes.data?.map(b => b.user_id) || []);
       
-      // Count recipe views per user
+      // Count recipe views and prepared meals per user
       const viewCounts: Record<string, number> = {};
       recipeViewsRes.data?.forEach(v => { viewCounts[v.user_id] = (viewCounts[v.user_id] || 0) + 1; });
+
+      const preparedCounts: Record<string, number> = {};
+      preparedMealsRes.data?.forEach(m => { preparedCounts[m.user_id] = (preparedCounts[m.user_id] || 0) + 1; });
 
       const knownEmailsByName: Record<string, string> = {};
       INITIAL_FORM_MOTHERS.forEach(m => {
@@ -133,6 +142,8 @@ const UserManagement = () => {
           last_login: session?.last_login || fallbackActive,
           last_active: session?.last_active || fallbackActive,
           total_sessions: Math.max(session?.total_sessions || 0, hasBabyData ? 1 : 0),
+          total_active_minutes: Number((session as any)?.total_active_minutes || 0),
+          preparedCount: preparedCounts[profile.id] || 0,
           device_info: session?.device_info,
           hasPush: pushUserIds.has(profile.id),
           isAdmin: adminUserIds.has(profile.id),
@@ -163,13 +174,17 @@ const UserManagement = () => {
     setSelectedUser(user);
     setDetailDialogOpen(true);
     
-    // Fetch user's recipe views and activity in parallel
-    const [viewsRes, activityRes] = await Promise.all([
+    // Fetch user's recipe views, activity, prepared meals, and favorites in parallel
+    const [viewsRes, activityRes, mealsRes, favsRes] = await Promise.all([
       supabase.from('recipe_views').select('recipe_id, viewed_at').eq('user_id', user.id).order('viewed_at', { ascending: false }).limit(50),
-      supabase.from('activity_logs').select('*').eq('user_id', user.id).order('created_at', { ascending: false }).limit(30),
+      supabase.from('activity_logs').select('*').eq('user_id', user.id).order('created_at', { ascending: false }).limit(40),
+      supabase.from('meal_plans').select('id, recipe_id, meal_type, day_of_week, prepared, updated_at').eq('user_id', user.id).eq('prepared', true),
+      supabase.from('favorite_recipes').select('recipe_id, created_at').eq('user_id', user.id).order('created_at', { ascending: false }).limit(30),
     ]);
     setUserRecipeViews(viewsRes.data || []);
     setUserActivity(activityRes.data || []);
+    setUserCookedMeals(mealsRes.data || []);
+    setUserFavorites(favsRes.data || []);
   };
 
   const executeAdminAction = async (action: string, targetUserId: string, extra?: any) => {
@@ -515,9 +530,24 @@ const UserManagement = () => {
                           )}
                         </TableCell>
                         <TableCell>
-                          <div className="text-xs space-y-0.5">
-                            <div className="flex items-center gap-1"><Eye className="h-3 w-3" />{user.recipeViewCount || 0}</div>
-                            <div className="flex items-center gap-1"><Clock className="h-3 w-3" />{user.total_sessions || 0}s</div>
+                          <div className="text-xs space-y-1">
+                            <div className="flex items-center gap-1 font-semibold text-emerald-700 dark:text-emerald-400">
+                              <Eye className="h-3 w-3" />
+                              <span>{user.recipeViewCount || 0} viewed</span>
+                            </div>
+                            <div className="flex items-center gap-1 text-muted-foreground">
+                              <Clock className="h-3 w-3" />
+                              <span>
+                                {user.total_sessions || 1} {user.total_sessions === 1 ? 'session' : 'sessions'}
+                                {user.total_active_minutes ? ` (${user.total_active_minutes}m)` : ''}
+                              </span>
+                            </div>
+                            {Boolean(user.preparedCount && user.preparedCount > 0) && (
+                              <div className="flex items-center gap-1 text-[11px] font-bold text-amber-600 dark:text-amber-400">
+                                <ChefHat className="h-3 w-3" />
+                                <span>{user.preparedCount} cooked</span>
+                              </div>
+                            )}
                           </div>
                         </TableCell>
                         <TableCell className="text-xs text-muted-foreground">
@@ -652,17 +682,70 @@ const UserManagement = () => {
                 )}
               </div>
 
+              {/* Cooked & Prepared Meals */}
+              <div>
+                <h4 className="text-sm font-semibold mb-2 flex items-center gap-1.5 text-amber-700 dark:text-amber-400">
+                  <ChefHat className="h-4 w-4" /> Cooked &amp; Prepared Meals ({userCookedMeals.length})
+                </h4>
+                <div className="max-h-36 overflow-y-auto space-y-1">
+                  {userCookedMeals.length === 0 ? (
+                    <p className="text-xs text-muted-foreground">No meals prepared yet</p>
+                  ) : (
+                    userCookedMeals.map((m, i) => (
+                      <div key={i} className="flex items-center justify-between text-xs py-1.5 px-2 rounded-lg bg-amber-50/60 dark:bg-amber-950/20 border border-amber-200/50 dark:border-amber-900/30">
+                        <div className="flex items-center gap-2 truncate">
+                          <span className="font-semibold text-stone-900 dark:text-stone-100 truncate">
+                            {getRecipeTitle(m.recipe_id)}
+                          </span>
+                          {m.meal_type && (
+                            <Badge variant="outline" className="text-[9px] uppercase px-1.5 py-0">
+                              {m.meal_type}
+                            </Badge>
+                          )}
+                        </div>
+                        <span className="text-muted-foreground shrink-0 text-[10px]">
+                          {m.updated_at ? formatDistanceToNow(new Date(m.updated_at), { addSuffix: true }) : 'Prepared'}
+                        </span>
+                      </div>
+                    ))
+                  )}
+                </div>
+              </div>
+
               {/* Recipe Views */}
               <div>
                 <h4 className="text-sm font-semibold mb-2 flex items-center gap-1"><Eye className="h-4 w-4" /> Recipe Views ({userRecipeViews.length})</h4>
-                <div className="max-h-40 overflow-y-auto space-y-1">
+                <div className="max-h-36 overflow-y-auto space-y-1">
                   {userRecipeViews.length === 0 ? (
                     <p className="text-xs text-muted-foreground">No recipe views</p>
                   ) : (
-                    userRecipeViews.slice(0, 20).map((v, i) => (
+                    userRecipeViews.slice(0, 30).map((v, i) => (
                       <div key={i} className="flex items-center justify-between text-xs py-1 border-b border-border/30 last:border-0">
-                        <span className="truncate">{v.recipe_id}</span>
-                        <span className="text-muted-foreground shrink-0">{v.viewed_at ? formatDistanceToNow(new Date(v.viewed_at), { addSuffix: true }) : ''}</span>
+                        <span className="truncate font-medium text-stone-900 dark:text-stone-100">{getRecipeTitle(v.recipe_id)}</span>
+                        <span className="text-muted-foreground shrink-0 text-[10px]">{v.viewed_at ? formatDistanceToNow(new Date(v.viewed_at), { addSuffix: true }) : ''}</span>
+                      </div>
+                    ))
+                  )}
+                </div>
+              </div>
+
+              {/* Bookmarked Favorites */}
+              <div>
+                <h4 className="text-sm font-semibold mb-2 flex items-center gap-1.5 text-rose-600 dark:text-rose-400">
+                  <Heart className="h-4 w-4" /> Bookmarked Favorites ({userFavorites.length})
+                </h4>
+                <div className="max-h-36 overflow-y-auto space-y-1">
+                  {userFavorites.length === 0 ? (
+                    <p className="text-xs text-muted-foreground">No favorites saved</p>
+                  ) : (
+                    userFavorites.map((f, i) => (
+                      <div key={i} className="flex items-center justify-between text-xs py-1 border-b border-border/30 last:border-0">
+                        <span className="truncate font-medium text-stone-900 dark:text-stone-100">
+                          {getRecipeTitle(f.recipe_id)}
+                        </span>
+                        <span className="text-muted-foreground shrink-0 text-[10px]">
+                          {f.created_at ? formatDistanceToNow(new Date(f.created_at), { addSuffix: true }) : ''}
+                        </span>
                       </div>
                     ))
                   )}
@@ -671,22 +754,38 @@ const UserManagement = () => {
 
               {/* Activity Log */}
               <div>
-                <h4 className="text-sm font-semibold mb-2 flex items-center gap-1"><Clock className="h-4 w-4" /> Recent Activity ({userActivity.length})</h4>
+                <h4 className="text-sm font-semibold mb-2 flex items-center gap-1"><Clock className="h-4 w-4" /> Recent Activity &amp; Movements ({userActivity.length})</h4>
                 <div className="max-h-40 overflow-y-auto space-y-1">
                   {userActivity.length === 0 ? (
                     <p className="text-xs text-muted-foreground">No activity logged</p>
                   ) : (
-                    userActivity.map((a) => (
-                      <div key={a.id} className="flex items-center justify-between text-xs py-1 border-b border-border/30 last:border-0">
-                        <div className="flex items-center gap-2 min-w-0">
-                          <Badge variant="outline" className="text-[9px] shrink-0">{a.action_type}</Badge>
-                          <span className="truncate text-muted-foreground">
-                            {typeof a.action_details === 'object' && a.action_details?.path ? a.action_details.path : ''}
-                          </span>
+                    userActivity.map((a) => {
+                      let displayAction = a.action_type;
+                      let detailText = '';
+                      if (a.action_type === 'view_recipe') {
+                        displayAction = 'Viewed Recipe';
+                        detailText = a.action_details?.title || getRecipeTitle(a.action_details?.recipe_id);
+                      } else if (a.action_type === 'page_view') {
+                        displayAction = 'Visited Page';
+                        detailText = a.action_details?.path || '';
+                      } else if (a.action_type === 'session_start') {
+                        displayAction = 'Opened App';
+                        detailText = a.action_details?.device || '';
+                      } else if (typeof a.action_details === 'object') {
+                        detailText = a.action_details?.title || a.action_details?.path || '';
+                      }
+                      return (
+                        <div key={a.id} className="flex items-center justify-between text-xs py-1 border-b border-border/30 last:border-0">
+                          <div className="flex items-center gap-2 min-w-0">
+                            <Badge variant="outline" className="text-[9px] shrink-0 font-semibold">{displayAction}</Badge>
+                            <span className="truncate text-stone-700 dark:text-stone-300 font-medium">
+                              {detailText}
+                            </span>
+                          </div>
+                          <span className="text-muted-foreground shrink-0 text-[10px]">{a.created_at ? formatDistanceToNow(new Date(a.created_at), { addSuffix: true }) : ''}</span>
                         </div>
-                        <span className="text-muted-foreground shrink-0">{a.created_at ? formatDistanceToNow(new Date(a.created_at), { addSuffix: true }) : ''}</span>
-                      </div>
-                    ))
+                      );
+                    })
                   )}
                 </div>
               </div>

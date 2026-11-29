@@ -137,6 +137,7 @@ export const Community: React.FC = () => {
 
   // New Post Modal (Instagram Style Flow: Image 3 & 4)
   const [isNewPostOpen, setIsNewPostOpen] = useState(false);
+  const [initialPostMode, setInitialPostMode] = useState<"text" | "media">("text");
 
   // Story Creation Modal (Image 1 & 2)
   const [isStoryModalOpen, setIsStoryModalOpen] = useState(false);
@@ -717,6 +718,52 @@ export const Community: React.FC = () => {
         onAuthorClick={(name) => handleOpenMotherProfile(name)}
       />
 
+      {/* Quick Question / Text Post Bar */}
+      <div className="rounded-[28px] bg-white dark:bg-[#161c18] border border-[#EBE8DF] dark:border-stone-800 p-4 shadow-sm mb-6 transition-all">
+        <div className="flex items-center gap-3">
+          <div className="w-10 h-10 rounded-full bg-[#EAF5EF] dark:bg-emerald-950/60 text-[#1E5E3A] dark:text-emerald-300 font-bold flex items-center justify-center shrink-0 border border-emerald-500/20 shadow-2xs">
+            {currentUserAvatar ? (
+              <img src={currentUserAvatar} alt="Avatar" className="w-full h-full rounded-full object-cover" />
+            ) : (
+              currentUserName ? currentUserName.charAt(0).toUpperCase() : 'M'
+            )}
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              setInitialPostMode("text");
+              setIsNewPostOpen(true);
+            }}
+            className="flex-1 text-left px-4 py-2.5 rounded-full bg-stone-100/90 dark:bg-stone-900 text-stone-500 dark:text-stone-400 text-xs sm:text-sm hover:bg-stone-200/70 dark:hover:bg-stone-800 transition-colors cursor-pointer border border-transparent hover:border-emerald-500/20"
+          >
+            Have a question or weaning tip? Ask other mothers...
+          </button>
+        </div>
+        
+        <div className="mt-3 pt-2.5 border-t border-stone-100 dark:border-stone-800/80 flex items-center justify-between px-1">
+          <button
+            type="button"
+            onClick={() => {
+              setInitialPostMode("text");
+              setIsNewPostOpen(true);
+            }}
+            className="flex items-center gap-1.5 text-xs font-bold text-[#1E5E3A] dark:text-emerald-400 hover:text-emerald-700 transition-colors cursor-pointer"
+          >
+            <span>💬 Ask a Question</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => {
+              setInitialPostMode("media");
+              setIsNewPostOpen(true);
+            }}
+            className="flex items-center gap-1.5 text-xs font-semibold text-stone-600 dark:text-stone-300 hover:text-stone-900 transition-colors cursor-pointer"
+          >
+            <span>📷 Share Photo / Video</span>
+          </button>
+        </div>
+      </div>
+
       {/* 3. Instagram-Style Continuous Feed */}
       <div className="space-y-6">
         {isLoadingFeed ? (
@@ -871,6 +918,15 @@ export const Community: React.FC = () => {
                   Requirement 3: Media displayed in ORIGINAL size/ratio WITHOUT CROPPING!
                   Uses object-contain with max-h-[750px] so full height and width are preserved.
                 */}
+                {/* Text-Only Post Content Bubble */}
+                {!hasMedia && (
+                  <div className="px-5 py-4 my-2 mx-3 sm:mx-4 bg-gradient-to-br from-[#FAF9F5] to-[#EAF5EF]/50 dark:from-stone-900/90 dark:to-[#16221a] rounded-2xl border border-emerald-100/80 dark:border-stone-800 shadow-2xs">
+                    <p className="text-sm sm:text-base text-stone-900 dark:text-stone-100 font-sans leading-relaxed whitespace-pre-line font-medium">
+                      {post.content}
+                    </p>
+                  </div>
+                )}
+
                 {hasMedia && (
                   <div
                     className="relative w-full bg-stone-950/95 dark:bg-black cursor-pointer overflow-hidden select-none flex items-center justify-center min-h-[220px]"
@@ -1001,43 +1057,45 @@ export const Community: React.FC = () => {
                   </div>
                 )}
 
-                {/* 5. Instagram Caption with "more" / "less" expansion */}
-                <div className="px-4 pb-2">
-                  <p className="text-xs text-gray-800 dark:text-stone-200 leading-relaxed">
-                    <span
-                      onClick={() => handleOpenMotherProfile(post.author_name)}
-                      className="font-bold text-gray-900 dark:text-stone-100 mr-1.5 cursor-pointer hover:underline inline-flex items-center gap-1"
-                    >
-                      {post.author_name}
-                      <CheckCircle2 className="w-3 h-3 text-[#0095F6] fill-[#0095F6] text-white" />
-                    </span>
-                    {post.content.length > 120 && !expandedCaptions[post.id] ? (
-                      <>
-                        <span>{post.content.slice(0, 120).trim()}... </span>
-                        <button
-                          type="button"
-                          onClick={() => setExpandedCaptions((prev) => ({ ...prev, [post.id]: true }))}
-                          className="font-bold text-stone-500 hover:text-stone-900 dark:text-stone-400 dark:hover:text-stone-100 cursor-pointer text-[11px] inline ml-0.5"
-                        >
-                          more
-                        </button>
-                      </>
-                    ) : (
-                      <>
-                        <span>{post.content} </span>
-                        {post.content.length > 120 && (
+                {/* 5. Instagram Caption with "more" / "less" expansion (for media posts) */}
+                {hasMedia && (
+                  <div className="px-4 pb-2">
+                    <p className="text-xs text-gray-800 dark:text-stone-200 leading-relaxed">
+                      <span
+                        onClick={() => handleOpenMotherProfile(post.author_name)}
+                        className="font-bold text-gray-900 dark:text-stone-100 mr-1.5 cursor-pointer hover:underline inline-flex items-center gap-1"
+                      >
+                        {post.author_name}
+                        <CheckCircle2 className="w-3 h-3 text-[#0095F6] fill-[#0095F6] text-white" />
+                      </span>
+                      {post.content.length > 120 && !expandedCaptions[post.id] ? (
+                        <>
+                          <span>{post.content.slice(0, 120).trim()}... </span>
                           <button
                             type="button"
-                            onClick={() => setExpandedCaptions((prev) => ({ ...prev, [post.id]: false }))}
-                            className="text-stone-400 hover:text-stone-600 dark:text-stone-500 dark:hover:text-stone-300 font-medium cursor-pointer text-[10px] inline ml-1"
+                            onClick={() => setExpandedCaptions((prev) => ({ ...prev, [post.id]: true }))}
+                            className="font-bold text-stone-500 hover:text-stone-900 dark:text-stone-400 dark:hover:text-stone-100 cursor-pointer text-[11px] inline ml-0.5"
                           >
-                            less
+                            more
                           </button>
-                        )}
-                      </>
-                    )}
-                  </p>
-                </div>
+                        </>
+                      ) : (
+                        <>
+                          <span>{post.content} </span>
+                          {post.content.length > 120 && (
+                            <button
+                              type="button"
+                              onClick={() => setExpandedCaptions((prev) => ({ ...prev, [post.id]: false }))}
+                              className="text-stone-400 hover:text-stone-600 dark:text-stone-500 dark:hover:text-stone-300 font-medium cursor-pointer text-[10px] inline ml-1"
+                            >
+                              less
+                            </button>
+                          )}
+                        </>
+                      )}
+                    </p>
+                  </div>
+                )}
 
                 {/* 6. Expandable Comments Section */}
                 <div className="px-4 pb-3">
@@ -1150,6 +1208,7 @@ export const Community: React.FC = () => {
       {/* Requirement 5: Create Post Modal (Instagram 2-step flow: Image 3 & Image 4) */}
       <CreatePostModal
         isOpen={isNewPostOpen}
+        initialMode={initialPostMode}
         onClose={() => setIsNewPostOpen(false)}
         onPostCreated={(newPost) => {
           setPosts((prev) => [newPost, ...prev]);

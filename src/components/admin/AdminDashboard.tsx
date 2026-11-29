@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react';
 import { supabase } from '@/integrations/supabase/client';
+import { getRecipeTitle } from '@/utils/recipeLookup';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Users, MessageSquare, Calendar, Bell, Activity, TrendingUp, TrendingDown, RefreshCw, Wifi, Eye, Utensils, ShoppingCart, Target } from 'lucide-react';
 import { Skeleton } from '@/components/ui/skeleton';
@@ -302,7 +303,9 @@ const AdminDashboard = () => {
                   <div key={r.recipe_id} className="flex items-center justify-between text-sm py-1.5 border-b border-border/50 last:border-0">
                     <div className="flex items-center gap-2 min-w-0">
                       <span className="text-xs font-bold text-muted-foreground w-5">#{i + 1}</span>
-                      <span className="truncate text-xs">{r.recipe_id}</span>
+                      <span className="truncate text-xs font-medium text-stone-900 dark:text-stone-100" title={getRecipeTitle(r.recipe_id)}>
+                        {getRecipeTitle(r.recipe_id)}
+                      </span>
                     </div>
                     <Badge variant="secondary" className="text-xs shrink-0">{r.count} views</Badge>
                   </div>

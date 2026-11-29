@@ -1,6 +1,7 @@
 import { useState, useEffect, useCallback } from 'react';
 import { supabase } from '@/integrations/supabase/client';
 import { recipes } from '@/data/recipes';
+import { getRecipeTitle } from '@/utils/recipeLookup';
 
 export interface RecipeView {
   recipe_id: string;
@@ -78,6 +79,16 @@ export const useRecipeHistory = () => {
 
       if (error) throw error;
 
+      // Log human-readable recipe title to activity_logs for admin dashboard
+      try {
+        const title = getRecipeTitle(recipeId);
+        await supabase.from('activity_logs').insert({
+          user_id: user.id,
+          action_type: 'view_recipe',
+          action_details: { recipe_id: recipeId, title }
+        });
+      } catch { /* silent */ }
+
       // Refresh the recently viewed list
       fetchRecentlyViewed();
     } catch (error) {
@@ -103,6 +114,6 @@ export const useRecipeHistory = () => {
     trackRecipeView,
     getMostViewed,
     getRecentRecipes,
-    refetch: fetchRecentlyViewed,
+    refreshHistory: fetchRecentlyViewed,
   };
 };
