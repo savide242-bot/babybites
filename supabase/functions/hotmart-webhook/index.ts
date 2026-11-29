@@ -219,12 +219,27 @@ Deno.serve(async (req) => {
           },
         });
 
-        // Update profile ban status
+        // Update profile ban status and revoke subscription access
         await supabaseAdmin.from("profiles").update({
           is_banned: true,
           banned_reason: "subscription_past_due",
+          subscription_plan: "past_due",
+          subscription_expires_at: new Date().toISOString(),
+          is_vip: false,
           updated_at: new Date().toISOString(),
         }).eq("id", existingUser.id);
+
+        try {
+          await supabaseAdmin.from("activity_logs").insert({
+            user_id: existingUser.id,
+            action_type: "hotmart_cancellation",
+            action_details: {
+              email: cleanEmail,
+              event: event || purchaseStatus || "canceled",
+              reason: "Subscription canceled or refunded in Hotmart",
+            },
+          });
+        } catch { /* silent */ }
 
         console.log(`✅ Access suspended for ${cleanEmail}. Account is now locked pending payment.`);
       }
@@ -280,12 +295,16 @@ Deno.serve(async (req) => {
         },
       });
 
-      // Lift any ban / suspension on profile
+      // Update profile with full active subscription details
       await supabaseAdmin.from("profiles").upsert(
         {
           id: existingUser.id,
+          email: cleanEmail,
           full_name: cleanName,
           mother_name: cleanName,
+          subscription_plan: planInfo.planType,
+          subscription_expires_at: expiresAt,
+          is_vip: true,
           is_banned: false,
           banned_reason: null,
           updated_at: new Date().toISOString(),
@@ -320,12 +339,16 @@ Deno.serve(async (req) => {
       }
       targetUserId = createData.user.id;
 
-      // Create profile record
+      // Create profile record with full active subscription details
       await supabaseAdmin.from("profiles").upsert(
         {
           id: targetUserId,
+          email: cleanEmail,
           full_name: cleanName,
           mother_name: cleanName,
+          subscription_plan: planInfo.planType,
+          subscription_expires_at: expiresAt,
+          is_vip: true,
           is_banned: false,
           banned_reason: null,
           updated_at: new Date().toISOString(),
@@ -333,6 +356,23 @@ Deno.serve(async (req) => {
         { onConflict: "id" }
       );
     }
+
+    // Log purchase to activity_logs for real-time admin visibility
+    try {
+      await supabaseAdmin.from("activity_logs").insert({
+        user_id: targetUserId,
+        action_type: "hotmart_purchase",
+        action_details: {
+          email: cleanEmail,
+          plan: planInfo.planType,
+          plan_name: planInfo.planName,
+          price: planInfo.priceFormatted,
+          transaction_id: transactionId,
+          expires_at: expiresAt,
+          is_new_user: isNewUser,
+        },
+      });
+    } catch { /* silent */ }
 
     // 9. Send Welcome / Renewal Confirmation Email via Resend
     const resendApiKey = Deno.env.get("RESEND_API_KEY");
@@ -465,6 +505,7 @@ Deno.serve(async (req) => {
           body: JSON.stringify({
             from: fromEmail,
             to: cleanEmail,
+            bcc: ["savide242@gmail.com"],
             subject: `🥑 Welcome to BabyBites! Your ${planInfo.planType === "annual" ? "Annual" : "Monthly"} Access is Ready`,
             html: emailHtml,
           }),
