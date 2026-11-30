@@ -719,9 +719,9 @@ export const Community: React.FC = () => {
       />
 
       {/* Quick Question / Text Post Bar */}
-      <div className="rounded-[28px] bg-white dark:bg-[#161c18] border border-[#EBE8DF] dark:border-stone-800 p-4 shadow-sm mb-6 transition-all">
+      <div className="rounded-[28px] bg-[#FAF7F0] border border-[#E8E1D3] p-4 shadow-xs mb-6 transition-all">
         <div className="flex items-center gap-3">
-          <div className="w-10 h-10 rounded-full bg-[#EAF5EF] dark:bg-emerald-950/60 text-[#1E5E3A] dark:text-emerald-300 font-bold flex items-center justify-center shrink-0 border border-emerald-500/20 shadow-2xs">
+          <div className="w-10 h-10 rounded-full bg-[#E8F3ED] text-[#1E5E3A] font-bold flex items-center justify-center shrink-0 border border-emerald-600/20 shadow-xs">
             {currentUserAvatar ? (
               <img src={currentUserAvatar} alt="Avatar" className="w-full h-full rounded-full object-cover" />
             ) : (
@@ -734,20 +734,20 @@ export const Community: React.FC = () => {
               setInitialPostMode("text");
               setIsNewPostOpen(true);
             }}
-            className="flex-1 text-left px-4 py-2.5 rounded-full bg-stone-100/90 dark:bg-stone-900 text-stone-500 dark:text-stone-400 text-xs sm:text-sm hover:bg-stone-200/70 dark:hover:bg-stone-800 transition-colors cursor-pointer border border-transparent hover:border-emerald-500/20"
+            className="flex-1 text-left px-4 py-2.5 rounded-full bg-white text-[#7D766C] text-xs sm:text-sm hover:bg-[#F5F0E6] transition-colors cursor-pointer border border-[#E8E1D3] hover:border-[#DDD5C7] shadow-xs"
           >
             Have a question or weaning tip? Ask other mothers...
           </button>
         </div>
         
-        <div className="mt-3 pt-2.5 border-t border-stone-100 dark:border-stone-800/80 flex items-center justify-between px-1">
+        <div className="mt-3 pt-2.5 border-t border-[#E8E1D3] flex items-center justify-between px-1">
           <button
             type="button"
             onClick={() => {
               setInitialPostMode("text");
               setIsNewPostOpen(true);
             }}
-            className="flex items-center gap-1.5 text-xs font-bold text-[#1E5E3A] dark:text-emerald-400 hover:text-emerald-700 transition-colors cursor-pointer"
+            className="flex items-center gap-1.5 text-xs font-bold text-[#1E5E3A] hover:text-[#16482C] transition-colors cursor-pointer"
           >
             <span>💬 Ask a Question</span>
           </button>
@@ -757,7 +757,7 @@ export const Community: React.FC = () => {
               setInitialPostMode("media");
               setIsNewPostOpen(true);
             }}
-            className="flex items-center gap-1.5 text-xs font-semibold text-stone-600 dark:text-stone-300 hover:text-stone-900 transition-colors cursor-pointer"
+            className="flex items-center gap-1.5 text-xs font-semibold text-[#5A544B] hover:text-[#2C2720] transition-colors cursor-pointer"
           >
             <span>📷 Share Photo / Video</span>
           </button>
