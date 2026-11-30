@@ -4,7 +4,8 @@ import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { 
   X, ArrowLeft, ArrowRight, Camera, 
-  Image as ImageIcon, Sparkles, MessageCircle, Heart, HelpCircle
+  Image as ImageIcon, Sparkles, MessageCircle, HelpCircle,
+  ChevronLeft, ChevronRight, Layers, Plus, Trash2
 } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
@@ -22,6 +23,15 @@ interface CreatePostModalProps {
     avatar?: string;
   };
   initialMode?: "text" | "media";
+}
+
+interface SelectedMediaItem {
+  id: string;
+  url: string;
+  file?: File;
+  compressedFile?: File | null;
+  type: "image" | "video";
+  name: string;
 }
 
 const QUICK_TOPICS = [
@@ -45,16 +55,18 @@ export const CreatePostModal: React.FC<CreatePostModalProps> = ({
   },
   initialMode = "text",
 }) => {
-  // Mode: "text" (Ask Question / Text post) or "media" (Photo / Video)
+  // Mode: "text" (Ask Question / Text post) or "media" (Photo / Video / Carousel)
   const [postMode, setPostMode] = useState<"text" | "media">(initialMode);
   const [step, setStep] = useState<"media" | "details">("media");
   
-  // Media state
-  const [selectedMediaUrl, setSelectedMediaUrl] = useState<string | null>(null);
-  const [selectedMediaType, setSelectedMediaType] = useState<"image" | "video">("image");
-  const [selectedItemTitle, setSelectedItemTitle] = useState<string>("");
-  const [compressedWebPFile, setCompressedWebPFile] = useState<File | null>(null);
+  // Carousel Media state
+  const [mediaItems, setMediaItems] = useState<SelectedMediaItem[]>([]);
+  const [activeCarouselIdx, setActiveCarouselIdx] = useState(0);
   const [isCompressing, setIsCompressing] = useState(false);
+
+  // Drag / swipe state in preview
+  const touchStartXRef = useRef<number | null>(null);
+  const touchEndXRef = useRef<number | null>(null);
 
   // Content fields
   const [caption, setCaption] = useState("");
@@ -72,46 +84,113 @@ export const CreatePostModal: React.FC<CreatePostModalProps> = ({
   }, [isOpen, initialMode]);
 
   const handleDeviceUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
-    const file = e.target.files?.[0];
-    if (!file) return;
+    const files = Array.from(e.target.files || []);
+    if (files.length === 0) return;
 
-    const isVid = file.type.startsWith("video/");
-    setSelectedMediaType(isVid ? "video" : "image");
-    setSelectedItemTitle(file.name);
+    setIsCompressing(true);
+    const newItems: SelectedMediaItem[] = [];
 
-    if (isVid) {
-      setCompressedWebPFile(null);
-      const reader = new FileReader();
-      reader.onload = (event) => {
-        setSelectedMediaUrl(event.target?.result as string);
-      };
-      reader.readAsDataURL(file);
-    } else {
-      setIsCompressing(true);
-      try {
-        const result = await compressImageToWebP(file);
-        setCompressedWebPFile(result.file);
-        setSelectedMediaUrl(result.dataUrl);
-        const originalKb = Math.round(result.originalSizeBytes / 1024);
-        const newKb = Math.round(result.compressedSizeBytes / 1024);
-        toast.success(`Photo optimized (${originalKb} KB → ${newKb} KB)! ⚡`);
-      } catch (err) {
-        console.warn("WebP compression notice:", err);
-        const reader = new FileReader();
-        reader.onload = (event) => {
-          setSelectedMediaUrl(event.target?.result as string);
-        };
-        reader.readAsDataURL(file);
-      } finally {
-        setIsCompressing(false);
+    for (let i = 0; i < files.length; i++) {
+      const file = files[i];
+      const isVid = file.type.startsWith("video/");
+      const itemId = `media-${Date.now()}-${i}`;
+
+      if (isVid) {
+        const previewUrl = await new Promise<string>((resolve) => {
+          const reader = new FileReader();
+          reader.onload = (event) => resolve(event.target?.result as string);
+          reader.readAsDataURL(file);
+        });
+        newItems.push({
+          id: itemId,
+          url: previewUrl,
+          file,
+          compressedFile: null,
+          type: "video",
+          name: file.name,
+        });
+      } else {
+        try {
+          const result = await compressImageToWebP(file);
+          newItems.push({
+            id: itemId,
+            url: result.dataUrl,
+            file,
+            compressedFile: result.file,
+            type: "image",
+            name: file.name,
+          });
+        } catch (err) {
+          console.warn("WebP compression notice:", err);
+          const fallbackUrl = await new Promise<string>((resolve) => {
+            const reader = new FileReader();
+            reader.onload = (event) => resolve(event.target?.result as string);
+            reader.readAsDataURL(file);
+          });
+          newItems.push({
+            id: itemId,
+            url: fallbackUrl,
+            file,
+            compressedFile: file,
+            type: "image",
+            name: file.name,
+          });
+        }
       }
     }
+
+    setIsCompressing(false);
+
+    // Append to sequence preserving exact order
+    setMediaItems((prev) => {
+      const combined = [...prev, ...newItems];
+      if (prev.length === 0 && newItems.length > 1) {
+        toast.success(`Selected ${newItems.length} photos for your carousel in order! 📸✨`);
+      } else if (prev.length > 0) {
+        toast.success(`Added ${newItems.length} photo(s) to carousel! 📸`);
+      }
+      return combined;
+    });
+
+    // Reset file input value so same files can be selected again if needed
+    if (e.target) e.target.value = "";
+  };
+
+  const removeMediaItem = (idxToRemove: number) => {
+    setMediaItems((prev) => {
+      const filtered = prev.filter((_, i) => i !== idxToRemove);
+      if (activeCarouselIdx >= filtered.length) {
+        setActiveCarouselIdx(Math.max(0, filtered.length - 1));
+      }
+      return filtered;
+    });
+  };
+
+  // Touch Swipe Handlers for Preview Slider
+  const handleTouchStart = (e: React.TouchEvent) => {
+    touchStartXRef.current = e.touches[0].clientX;
+    touchEndXRef.current = null;
+  };
+  const handleTouchMove = (e: React.TouchEvent) => {
+    touchEndXRef.current = e.touches[0].clientX;
+  };
+  const handleTouchEnd = () => {
+    if (touchStartXRef.current === null || touchEndXRef.current === null) return;
+    const diff = touchStartXRef.current - touchEndXRef.current;
+    const threshold = 40;
+    if (diff > threshold && activeCarouselIdx < mediaItems.length - 1) {
+      setActiveCarouselIdx((i) => i + 1);
+    } else if (diff < -threshold && activeCarouselIdx > 0) {
+      setActiveCarouselIdx((i) => i - 1);
+    }
+    touchStartXRef.current = null;
+    touchEndXRef.current = null;
   };
 
   const handleShare = async () => {
     const trimmedCaption = caption.trim();
-    if (!selectedMediaUrl && !trimmedCaption) {
-      toast.error(postMode === "text" ? "Please enter your question or text." : "Please select a photo/video or write a caption.");
+    if (mediaItems.length === 0 && !trimmedCaption) {
+      toast.error(postMode === "text" ? "Please enter your question or text." : "Please select photo(s) or write a caption.");
       return;
     }
 
@@ -120,45 +199,52 @@ export const CreatePostModal: React.FC<CreatePostModalProps> = ({
       const { data: { session } } = await supabase.auth.getSession();
       
       const newPostId = "post-" + Date.now();
-      const finalTitle = trimmedCaption.slice(0, 50) || selectedItemTitle || "BabyBites Question";
-      let finalImageUrl = selectedMediaUrl;
+      const finalTitle = trimmedCaption.slice(0, 50) || mediaItems[0]?.name || "BabyBites Post";
+      const uploadedImageUrls: string[] = [];
 
-      // 1. If we have a compressed WebP file, upload to Supabase Storage
-      if (compressedWebPFile && selectedMediaType === "image") {
-        try {
-          const fileName = `post-${Date.now()}.webp`;
-          const filePath = `posts/${fileName}`;
+      // 1. Upload each media item in exact selection sequence
+      for (let i = 0; i < mediaItems.length; i++) {
+        const item = mediaItems[i];
+        let finalUrl = item.url;
 
-          let uploadRes = await supabase.storage
-            .from("community_media")
-            .upload(filePath, compressedWebPFile, {
-              contentType: "image/webp",
-              cacheControl: "3600",
-              upsert: true,
-            });
+        if (item.compressedFile && item.type === "image") {
+          try {
+            const fileName = `post-${Date.now()}-seq${i + 1}.webp`;
+            const filePath = `posts/${fileName}`;
 
-          if (uploadRes.error) {
-            uploadRes = await supabase.storage
-              .from("avatars")
-              .upload(filePath, compressedWebPFile, {
+            let uploadRes = await supabase.storage
+              .from("community_media")
+              .upload(filePath, item.compressedFile, {
                 contentType: "image/webp",
                 cacheControl: "3600",
                 upsert: true,
               });
-          }
 
-          if (!uploadRes.error && uploadRes.data?.path) {
-            const bucketName = uploadRes.data.fullPath ? uploadRes.data.fullPath.split("/")[0] : "community_media";
-            const { data: urlData } = supabase.storage
-              .from(bucketName)
-              .getPublicUrl(uploadRes.data.path);
-            if (urlData?.publicUrl) {
-              finalImageUrl = urlData.publicUrl;
+            if (uploadRes.error) {
+              uploadRes = await supabase.storage
+                .from("avatars")
+                .upload(filePath, item.compressedFile, {
+                  contentType: "image/webp",
+                  cacheControl: "3600",
+                  upsert: true,
+                });
             }
+
+            if (!uploadRes.error && uploadRes.data?.path) {
+              const bucketName = uploadRes.data.fullPath ? uploadRes.data.fullPath.split("/")[0] : "community_media";
+              const { data: urlData } = supabase.storage
+                .from(bucketName)
+                .getPublicUrl(uploadRes.data.path);
+              if (urlData?.publicUrl) {
+                finalUrl = urlData.publicUrl;
+              }
+            }
+          } catch (uploadErr) {
+            console.warn("Storage upload notice:", uploadErr);
           }
-        } catch (uploadErr) {
-          console.warn("Storage upload notice:", uploadErr);
         }
+
+        uploadedImageUrls.push(finalUrl);
       }
 
       // Add selected topic prefix if text question
@@ -167,7 +253,8 @@ export const CreatePostModal: React.FC<CreatePostModalProps> = ({
         fullContent = `${selectedTopic}\n\n${fullContent}`;
       }
       
-      const hasMedia = Boolean(finalImageUrl);
+      const hasMedia = uploadedImageUrls.length > 0;
+      const primaryMediaType = mediaItems[0]?.type || "image";
 
       const newPostObj = {
         id: newPostId,
@@ -177,10 +264,10 @@ export const CreatePostModal: React.FC<CreatePostModalProps> = ({
         author_avatar: (currentUser.avatar && !currentUser.avatar.includes("unsplash.com")) ? currentUser.avatar : "",
         title: finalTitle,
         content: fullContent || "Sharing our latest weaning milestone with the community! ✨",
-        media_type: hasMedia ? selectedMediaType : undefined,
-        media_url: finalImageUrl || undefined,
-        image_urls: finalImageUrl && selectedMediaType === "image" ? [finalImageUrl] : [],
-        video_url: finalImageUrl && selectedMediaType === "video" ? finalImageUrl : undefined,
+        media_type: hasMedia ? primaryMediaType : undefined,
+        media_url: hasMedia ? uploadedImageUrls[0] : undefined,
+        image_urls: uploadedImageUrls,
+        video_url: primaryMediaType === "video" ? uploadedImageUrls[0] : undefined,
         likes_count: 0,
         comments_count: 0,
         created_at: new Date().toISOString(),
@@ -228,7 +315,13 @@ export const CreatePostModal: React.FC<CreatePostModalProps> = ({
       }
 
       onPostCreated(newPostObj);
-      toast.success(postMode === "text" ? "Question shared with mothers! 🎉" : "Post shared with the BabyBites Community! 🎉");
+      toast.success(
+        mediaItems.length > 1
+          ? `Carousel with ${mediaItems.length} photos shared! 📸🎉`
+          : postMode === "text"
+          ? "Question shared with mothers! 🎉"
+          : "Post shared with the BabyBites Community! 🎉"
+      );
       handleClose();
     } catch (e) {
       console.error(e);
@@ -239,24 +332,27 @@ export const CreatePostModal: React.FC<CreatePostModalProps> = ({
   };
 
   const handleClose = () => {
-    setSelectedMediaUrl(null);
-    setCompressedWebPFile(null);
+    setMediaItems([]);
+    setActiveCarouselIdx(0);
     setCaption("");
     setSelectedTopic(null);
     setStep("media");
     onClose();
   };
 
+  const currentMedia = mediaItems[activeCarouselIdx];
+
   return (
     <Dialog open={isOpen} onOpenChange={(open) => !open && handleClose()}>
       <DialogContent 
         overlayClassName="bg-stone-900/40 backdrop-blur-sm"
-        className="[&>button]:hidden max-w-sm sm:max-w-md w-full p-0 overflow-hidden !bg-[#FAF7F0] text-[#2C2720] !border-[#E8E1D3] rounded-[32px] shadow-2xl h-[88vh] max-h-[720px] flex flex-col justify-between"
+        className="[&>button]:hidden max-w-sm sm:max-w-md w-full p-0 overflow-hidden !bg-[#FAF7F0] text-[#2C2720] !border-[#E8E1D3] rounded-[32px] shadow-2xl h-[88vh] max-h-[740px] flex flex-col justify-between"
       >
-        {/* Real Device Native File Pickers */}
+        {/* Real Device Native File Pickers (Multiple photo support) */}
         <input
           type="file"
           accept="image/*,video/*"
+          multiple
           ref={fileInputRef}
           onChange={handleDeviceUpload}
           className="hidden"
@@ -296,7 +392,7 @@ export const CreatePostModal: React.FC<CreatePostModalProps> = ({
               }`}
             >
               <ImageIcon className="w-3.5 h-3.5" />
-              <span>Photo / Video</span>
+              <span>Photo / Carousel</span>
             </button>
           </div>
 
@@ -402,60 +498,161 @@ export const CreatePostModal: React.FC<CreatePostModalProps> = ({
           </div>
         )}
 
-        {/* ================= MODE 2: PHOTO / VIDEO POST ================= */}
+        {/* ================= MODE 2: PHOTO / CAROUSEL POST ================= */}
         {postMode === "media" && (
           <>
             {step === "media" ? (
               <div className="flex-1 flex flex-col justify-between bg-[#FAF7F0] h-full overflow-hidden">
-                <div className="flex-1 flex flex-col items-center justify-center px-6 py-4 overflow-y-auto">
-                  {selectedMediaUrl ? (
+                <div className="flex-1 flex flex-col items-center justify-center px-4 sm:px-6 py-4 overflow-y-auto">
+                  {mediaItems.length > 0 ? (
                     <div className="w-full flex-1 flex flex-col items-center justify-center relative">
-                      <div className="relative w-full max-h-[46vh] rounded-2xl overflow-hidden bg-white border border-[#E8E1D3] flex items-center justify-center shadow-md">
-                        {selectedMediaType === "video" ? (
+                      {/* Interactive Carousel Preview with Cursor Buttons & Touch Swipe */}
+                      <div 
+                        className="relative w-full max-h-[44vh] rounded-2xl overflow-hidden bg-white border border-[#E8E1D3] flex items-center justify-center shadow-md select-none group"
+                        onTouchStart={handleTouchStart}
+                        onTouchMove={handleTouchMove}
+                        onTouchEnd={handleTouchEnd}
+                      >
+                        {currentMedia?.type === "video" ? (
                           <video
-                            src={selectedMediaUrl}
+                            src={currentMedia.url}
                             controls
                             playsInline
-                            className="w-full max-h-[44vh] object-contain"
+                            className="w-full max-h-[42vh] object-contain"
                           />
                         ) : (
                           <img
-                            src={selectedMediaUrl}
+                            src={currentMedia?.url}
                             alt="Preview"
-                            className="w-full max-h-[44vh] object-contain"
+                            className="w-full max-h-[42vh] object-contain"
                           />
+                        )}
+
+                        {/* Top Badge: Sequence & Carousel Indicator */}
+                        {mediaItems.length > 1 && (
+                          <div className="absolute top-2.5 right-2.5 z-20 px-2.5 py-1 rounded-full bg-black/65 backdrop-blur-md text-white text-[10px] font-bold flex items-center gap-1 shadow-md border border-white/10">
+                            <Layers className="w-3 h-3 text-emerald-400" />
+                            <span>
+                              {activeCarouselIdx + 1} / {mediaItems.length}
+                            </span>
+                          </div>
+                        )}
+
+                        {/* Left Cursor Button */}
+                        {activeCarouselIdx > 0 && (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setActiveCarouselIdx((i) => i - 1);
+                            }}
+                            className="absolute left-2 top-1/2 -translate-y-1/2 z-20 w-8 h-8 rounded-full bg-black/55 hover:bg-black/80 text-white flex items-center justify-center transition-all shadow-md active:scale-90"
+                          >
+                            <ChevronLeft className="w-4 h-4 -ml-0.5" />
+                          </button>
+                        )}
+
+                        {/* Right Cursor Button */}
+                        {activeCarouselIdx < mediaItems.length - 1 && (
+                          <button
+                            type="button"
+                            onClick={(e) => {
+                              e.stopPropagation();
+                              setActiveCarouselIdx((i) => i + 1);
+                            }}
+                            className="absolute right-2 top-1/2 -translate-y-1/2 z-20 w-8 h-8 rounded-full bg-black/55 hover:bg-black/80 text-white flex items-center justify-center transition-all shadow-md active:scale-90"
+                          >
+                            <ChevronRight className="w-4 h-4 -mr-0.5" />
+                          </button>
+                        )}
+
+                        {/* Bottom Dots Indicator */}
+                        {mediaItems.length > 1 && (
+                          <div className="absolute bottom-2 inset-x-0 z-20 flex items-center justify-center gap-1.5 pointer-events-none">
+                            <div className="flex items-center gap-1 px-2 py-0.5 rounded-full bg-black/45 backdrop-blur-xs">
+                              {mediaItems.map((_, idx) => (
+                                <span
+                                  key={idx}
+                                  className={`rounded-full transition-all ${
+                                    idx === activeCarouselIdx
+                                      ? "w-2 h-2 bg-emerald-400"
+                                      : "w-1.5 h-1.5 bg-white/50"
+                                  }`}
+                                />
+                              ))}
+                            </div>
+                          </div>
                         )}
                       </div>
 
-                      <div className="flex items-center gap-2 mt-4">
+                      {/* Sequence Thumbnails Strip & Add More Photos */}
+                      <div className="w-full mt-3 flex items-center gap-2 overflow-x-auto py-1 px-0.5 no-scrollbar">
+                        {mediaItems.map((item, idx) => (
+                          <div
+                            key={item.id}
+                            onClick={() => setActiveCarouselIdx(idx)}
+                            className={`relative shrink-0 w-12 h-12 rounded-xl overflow-hidden border-2 cursor-pointer transition-all ${
+                              idx === activeCarouselIdx
+                                ? "border-[#1E5E3A] scale-105 shadow-xs"
+                                : "border-[#E8E1D3] opacity-75 hover:opacity-100"
+                            }`}
+                          >
+                            <img
+                              src={item.url}
+                              alt={`Thumbnail ${idx + 1}`}
+                              className="w-full h-full object-cover"
+                            />
+                            {/* Sequence Number Badge */}
+                            <span className="absolute bottom-0.5 left-0.5 px-1 rounded-sm bg-black/70 text-[9px] font-bold text-white leading-tight">
+                              {idx + 1}
+                            </span>
+                            {/* Remove button */}
+                            <button
+                              type="button"
+                              onClick={(e) => {
+                                e.stopPropagation();
+                                removeMediaItem(idx);
+                              }}
+                              className="absolute top-0.5 right-0.5 w-4 h-4 rounded-full bg-black/70 text-white flex items-center justify-center hover:bg-rose-600 transition-colors"
+                              title="Remove photo"
+                            >
+                              <X className="w-2.5 h-2.5" />
+                            </button>
+                          </div>
+                        ))}
+
+                        {/* Add More Photos button in sequence */}
                         <button
+                          type="button"
                           onClick={() => fileInputRef.current?.click()}
-                          className="px-4 py-2 rounded-full bg-white hover:bg-[#F5F0E6] border border-[#E8E1D3] text-xs font-semibold text-[#5A544B] flex items-center gap-1.5 transition-colors shadow-xs"
+                          className="shrink-0 w-12 h-12 rounded-xl border-2 border-dashed border-[#DDD5C7] hover:border-[#1E5E3A] bg-white hover:bg-[#F5F0E6] flex flex-col items-center justify-center text-[#5A544B] hover:text-[#1E5E3A] transition-all cursor-pointer"
+                          title="Add more photos to carousel"
                         >
-                          <ImageIcon className="w-4 h-4 text-[#1E5E3A]" />
-                          <span>Change File</span>
+                          <Plus className="w-4 h-4" />
+                          <span className="text-[8px] font-bold mt-0.5">Add</span>
                         </button>
-                        <button
-                          onClick={() => cameraInputRef.current?.click()}
-                          className="px-4 py-2 rounded-full bg-white hover:bg-[#F5F0E6] border border-[#E8E1D3] text-xs font-semibold text-[#5A544B] flex items-center gap-1.5 transition-colors shadow-xs"
-                        >
-                          <Camera className="w-4 h-4 text-[#1E5E3A]" />
-                          <span>Retake Photo</span>
-                        </button>
+                      </div>
+
+                      <div className="flex items-center gap-2 mt-2">
+                        <span className="text-[11px] text-[#7D766C] font-medium">
+                          {mediaItems.length > 1
+                            ? `Carousel order: Photo 1 to ${mediaItems.length}. Swipe or tap arrows to view.`
+                            : "Single photo selected. Tap + Add to make it a carousel!"}
+                        </span>
                       </div>
                     </div>
                   ) : (
                     <div className="w-full max-w-xs text-center space-y-5 bg-white p-6 rounded-3xl border border-[#E8E1D3] shadow-xs">
                       <div className="w-16 h-16 rounded-2xl bg-[#E8F3ED] border border-emerald-600/20 flex items-center justify-center mx-auto text-[#1E5E3A] shadow-xs">
-                        <Camera className="w-8 h-8" />
+                        <Layers className="w-8 h-8" />
                       </div>
 
                       <div className="space-y-1">
                         <h4 className="text-base font-bold text-[#2C2720]">
-                          Select Photo or Video
+                          Select Photos or Carousel
                         </h4>
                         <p className="text-xs text-[#7D766C] leading-relaxed">
-                          Share your baby's weaning meal or food milestone with other mothers.
+                          Choose one or multiple photos to create a carousel of your baby's meal in order!
                         </p>
                       </div>
 
@@ -465,7 +662,7 @@ export const CreatePostModal: React.FC<CreatePostModalProps> = ({
                           className="w-full rounded-full bg-[#1E5E3A] hover:bg-[#16482C] text-white font-bold h-11 flex items-center justify-center gap-2 shadow-md active:scale-98 transition-all cursor-pointer"
                         >
                           <ImageIcon className="w-4 h-4" />
-                          <span>Open Gallery</span>
+                          <span>Choose Photos (Multiple)</span>
                         </Button>
 
                         <Button
@@ -483,18 +680,20 @@ export const CreatePostModal: React.FC<CreatePostModalProps> = ({
 
                 <div className="shrink-0 px-5 py-3.5 bg-[#F5F0E6] border-t border-[#E8E1D3] flex items-center justify-between">
                   <span className="text-xs text-[#7D766C] font-medium">
-                    {selectedMediaUrl ? "Media selected" : "Select a photo or video"}
+                    {mediaItems.length > 0
+                      ? `${mediaItems.length} photo${mediaItems.length > 1 ? "s (Carousel)" : ""} selected`
+                      : "Select photos to begin"}
                   </span>
 
                   <Button
                     onClick={() => {
-                      if (!selectedMediaUrl) {
+                      if (mediaItems.length === 0) {
                         fileInputRef.current?.click();
                       } else {
                         setStep("details");
                       }
                     }}
-                    disabled={!selectedMediaUrl}
+                    disabled={mediaItems.length === 0}
                     className="rounded-full bg-[#1E5E3A] hover:bg-[#16482C] disabled:opacity-40 text-white font-bold text-sm px-6 h-10 shadow-md flex items-center gap-1.5 transition-transform active:scale-95 cursor-pointer"
                   >
                     <span>Next</span>
@@ -512,26 +711,32 @@ export const CreatePostModal: React.FC<CreatePostModalProps> = ({
                     <ArrowLeft className="w-4 h-4" />
                   </button>
                   <h2 className="text-sm font-bold text-[#2C2720]">
-                    Add Caption
+                    {mediaItems.length > 1 ? `Carousel (${mediaItems.length} photos)` : "Add Caption"}
                   </h2>
                   <div className="w-8" />
                 </div>
 
                 <div className="flex-1 overflow-y-auto px-5 py-4 space-y-4">
                   <div className="flex gap-3 bg-white p-3 rounded-2xl border border-[#E8E1D3] shadow-xs">
-                    {selectedMediaUrl && (
-                      <div className="w-20 h-20 rounded-xl overflow-hidden bg-[#FAF7F0] border border-[#E8E1D3] shrink-0 flex items-center justify-center shadow-inner">
-                        {selectedMediaType === "video" ? (
+                    {mediaItems.length > 0 && (
+                      <div className="relative w-20 h-20 rounded-xl overflow-hidden bg-[#FAF7F0] border border-[#E8E1D3] shrink-0 flex items-center justify-center shadow-inner">
+                        {currentMedia?.type === "video" ? (
                           <video
-                            src={selectedMediaUrl}
+                            src={currentMedia.url}
                             className="w-full h-full object-contain"
                           />
                         ) : (
                           <img
-                            src={selectedMediaUrl}
+                            src={currentMedia?.url}
                             alt="Preview"
                             className="w-full h-full object-contain"
                           />
+                        )}
+                        {mediaItems.length > 1 && (
+                          <span className="absolute bottom-1 right-1 px-1.5 py-0.5 rounded-full bg-black/70 text-[9px] font-bold text-white flex items-center gap-0.5">
+                            <Layers className="w-2.5 h-2.5 text-emerald-400" />
+                            {mediaItems.length}
+                          </span>
                         )}
                       </div>
                     )}
@@ -541,9 +746,33 @@ export const CreatePostModal: React.FC<CreatePostModalProps> = ({
                         value={caption}
                         onChange={(e) => setCaption(e.target.value)}
                         className="w-full bg-transparent border-0 text-[#2C2720] placeholder:text-[#9E9689] resize-none text-sm p-0 focus-visible:ring-0 min-h-[76px]"
+                        autoFocus
                       />
                     </div>
                   </div>
+
+                  {/* Carousel summary in details step */}
+                  {mediaItems.length > 1 && (
+                    <div className="bg-white p-3 rounded-2xl border border-[#E8E1D3] space-y-2">
+                      <p className="text-xs font-bold text-[#4A443B] flex items-center gap-1.5">
+                        <Layers className="w-3.5 h-3.5 text-[#1E5E3A]" />
+                        <span>Carousel Sequence ({mediaItems.length} photos in order):</span>
+                      </p>
+                      <div className="flex items-center gap-2 overflow-x-auto py-1 no-scrollbar">
+                        {mediaItems.map((item, idx) => (
+                          <div
+                            key={item.id}
+                            className="relative shrink-0 w-14 h-14 rounded-lg overflow-hidden border border-[#E8E1D3]"
+                          >
+                            <img src={item.url} alt={`Seq ${idx + 1}`} className="w-full h-full object-cover" />
+                            <span className="absolute bottom-0.5 left-0.5 px-1 rounded-sm bg-black/70 text-[9px] font-bold text-white">
+                              #{idx + 1}
+                            </span>
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
                 </div>
 
                 <div className="shrink-0 px-5 py-3.5 bg-[#F5F0E6] border-t border-[#E8E1D3] flex items-center justify-between">
@@ -551,7 +780,7 @@ export const CreatePostModal: React.FC<CreatePostModalProps> = ({
                     onClick={() => setStep("media")}
                     className="text-xs font-semibold text-[#7D766C] hover:text-[#2C2720]"
                   >
-                    Change photo
+                    Edit photos
                   </button>
 
                   <Button
@@ -559,7 +788,7 @@ export const CreatePostModal: React.FC<CreatePostModalProps> = ({
                     disabled={isSubmitting}
                     className="rounded-full bg-[#1E5E3A] hover:bg-[#16482C] disabled:opacity-40 text-white font-bold text-sm px-6 h-10 shadow-md flex items-center gap-1.5 transition-transform active:scale-95 cursor-pointer"
                   >
-                    {isSubmitting ? "Sharing..." : "Share Post 🌸"}
+                    {isSubmitting ? "Sharing..." : mediaItems.length > 1 ? "Share Carousel 📸" : "Share Post 🌸"}
                   </Button>
                 </div>
               </div>

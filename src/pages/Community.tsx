@@ -17,6 +17,7 @@ import DirectMessagesModal from "@/components/community/DirectMessagesModal";
 import CreateStoryModal from "@/components/community/CreateStoryModal";
 import CreatePostModal from "@/components/community/CreatePostModal";
 import ReportPostModal from "@/components/community/ReportPostModal";
+import PostCarousel from "@/components/community/PostCarousel";
 import { 
   getDeletedPostIds, 
   deletePostGlobally, 
@@ -103,6 +104,17 @@ const SAMPLE_COMMUNITY_POSTS: Post[] = [];
 
 const COMMENTS_STORAGE_KEY = "babybites_community_comments_v3";
 const FOLLOWS_STORAGE_KEY = "babybites_followed_moms_v3";
+const FOLLOWERS_COUNT_STORAGE_KEY = "babybites_author_followers_v1";
+
+const INITIAL_AUTHOR_FOLLOWERS: Record<string, number> = {
+  "Emily Harter": 524,
+  "Dr. Jessica BLW": 412,
+  "Sarah Jenkins": 189,
+  "Maria Silva": 96,
+  "Chloe Adams": 67,
+  "Sophie's Mom": 348,
+  "Loving Mom": 42,
+};
 
 export const Community: React.FC = () => {
   const [currentUserEmail, setCurrentUserEmail] = useState<string | null>(null);
@@ -175,6 +187,14 @@ export const Community: React.FC = () => {
     } catch {
       return {};
     }
+  });
+
+  const [authorFollowers, setAuthorFollowers] = useState<Record<string, number>>(() => {
+    try {
+      const saved = localStorage.getItem(FOLLOWERS_COUNT_STORAGE_KEY);
+      if (saved) return { ...INITIAL_AUTHOR_FOLLOWERS, ...JSON.parse(saved) };
+    } catch {}
+    return INITIAL_AUTHOR_FOLLOWERS;
   });
 
   // Comments state
@@ -482,8 +502,20 @@ export const Community: React.FC = () => {
       const isCurrentlyFollowing = !!prev[authorName];
       const nextState = !isCurrentlyFollowing;
       const updated = { ...prev, [authorName]: nextState };
+
+      // Update follower count immediately!
+      setAuthorFollowers((prevCounts) => {
+        const currentCount = prevCounts[authorName] ?? 18;
+        const newCount = nextState ? currentCount + 1 : Math.max(0, currentCount - 1);
+        const updatedCounts = { ...prevCounts, [authorName]: newCount };
+        try {
+          localStorage.setItem(FOLLOWERS_COUNT_STORAGE_KEY, JSON.stringify(updatedCounts));
+        } catch {}
+        return updatedCounts;
+      });
+
       if (nextState) {
-        toast.success(`You are now following ${authorName}! 🌸`);
+        toast.success(`You are now following ${authorName}! (+1 follower) 🌸`);
       } else {
         toast.info(`Unfollowed ${authorName}`);
       }
@@ -834,6 +866,9 @@ export const Community: React.FC = () => {
                         <span className="text-[10px] bg-[#EAF5EF] dark:bg-emerald-950/70 text-[#1E5E3A] dark:text-emerald-300 px-2 py-0.5 rounded-full font-semibold flex items-center gap-1">
                           {post.author_baby}
                         </span>
+                        <span className="text-[10px] bg-stone-100 dark:bg-stone-800 text-stone-600 dark:text-stone-300 px-2 py-0.5 rounded-full font-medium">
+                          {(authorFollowers[post.author_name] ?? 18).toLocaleString()} followers
+                        </span>
                       </div>
                       <span className="text-[10px] text-gray-400 dark:text-stone-500">
                         {new Date(post.created_at).toLocaleDateString("en-US", {
@@ -851,18 +886,21 @@ export const Community: React.FC = () => {
                     {!isOwnPost && (
                       <Button
                         size="sm"
-                        variant="ghost"
                         onClick={() => handleToggleFollow(post.author_name || "")}
-                        className={`rounded-full h-7 px-2.5 text-[11px] font-semibold transition-all ${
+                        className={`rounded-full h-7 px-3 text-[11px] font-bold transition-all shadow-xs active:scale-95 cursor-pointer ${
                           isFollowing
-                            ? "bg-gray-100 dark:bg-stone-800 text-gray-600 dark:text-stone-300 hover:bg-gray-200"
-                            : "bg-[#EAF5EF] dark:bg-emerald-950/60 text-[#1E5E3A] dark:text-emerald-300 hover:bg-[#d6ecde]"
+                            ? "bg-[#FAF7F0] border border-[#E8E1D3] text-[#1E5E3A] hover:bg-[#F5F0E6]"
+                            : "bg-[#1E5E3A] hover:bg-[#16482C] text-white shadow-xs"
                         }`}
                       >
                         {isFollowing ? (
-                          <span className="flex items-center gap-1"><UserCheck className="w-3 h-3" /> Following</span>
+                          <span className="flex items-center gap-1 text-[#1E5E3A]">
+                            <UserCheck className="w-3.5 h-3.5" /> Following
+                          </span>
                         ) : (
-                          <span className="flex items-center gap-1"><UserPlus className="w-3 h-3" /> Follow</span>
+                          <span className="flex items-center gap-1 text-white">
+                            <UserPlus className="w-3.5 h-3.5" /> Follow
+                          </span>
                         )}
                       </Button>
                     )}
@@ -927,7 +965,15 @@ export const Community: React.FC = () => {
                   </div>
                 )}
 
-                {hasMedia && (
+                {/* Multi-photo Carousel or Single Media */}
+                {hasMedia && !isVideo && post.image_urls && post.image_urls.length > 1 ? (
+                  <PostCarousel
+                    images={post.image_urls}
+                    postTitle={post.title}
+                    onDoubleTap={() => handleDoubleTapPhoto(post.id)}
+                    isHeartPopping={isHeartPopping}
+                  />
+                ) : hasMedia ? (
                   <div
                     className="relative w-full bg-stone-950/95 dark:bg-black cursor-pointer overflow-hidden select-none flex items-center justify-center min-h-[220px]"
                     onDoubleClick={() => handleDoubleTapPhoto(post.id)}
@@ -969,7 +1015,7 @@ export const Community: React.FC = () => {
                       </div>
                     )}
                   </div>
-                )}
+                ) : null}
 
                 {/* 3. Instagram Action Bar */}
                 <div className="p-4 pt-3 pb-2 flex items-center justify-between">
