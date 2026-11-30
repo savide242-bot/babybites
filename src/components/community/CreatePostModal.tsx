@@ -4,8 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Textarea } from "@/components/ui/textarea";
 import { 
   X, ArrowLeft, ArrowRight, Camera, 
-  MapPin, Image as ImageIcon, Smartphone,
-  MessageCircle, Sparkles, Tag, Check
+  Image as ImageIcon, Sparkles, MessageCircle, Heart, HelpCircle
 } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
@@ -24,15 +23,6 @@ interface CreatePostModalProps {
   };
   initialMode?: "text" | "media";
 }
-
-const SUGGESTED_LOCATIONS = [
-  "Home Kitchen",
-  "Nursery",
-  "High Chair Corner",
-  "Family Dining Table",
-  "Garden Picnic",
-  "Grandma's House",
-];
 
 const QUICK_TOPICS = [
   "🥣 Weaning Doubt",
@@ -69,7 +59,6 @@ export const CreatePostModal: React.FC<CreatePostModalProps> = ({
   // Content fields
   const [caption, setCaption] = useState("");
   const [selectedTopic, setSelectedTopic] = useState<string | null>(null);
-  const [location, setLocation] = useState<string | null>(null);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -192,7 +181,6 @@ export const CreatePostModal: React.FC<CreatePostModalProps> = ({
         media_url: finalImageUrl || undefined,
         image_urls: finalImageUrl && selectedMediaType === "image" ? [finalImageUrl] : [],
         video_url: finalImageUrl && selectedMediaType === "video" ? finalImageUrl : undefined,
-        location: location || undefined,
         likes_count: 0,
         comments_count: 0,
         created_at: new Date().toISOString(),
@@ -254,7 +242,6 @@ export const CreatePostModal: React.FC<CreatePostModalProps> = ({
     setSelectedMediaUrl(null);
     setCompressedWebPFile(null);
     setCaption("");
-    setLocation(null);
     setSelectedTopic(null);
     setStep("media");
     onClose();
@@ -262,7 +249,7 @@ export const CreatePostModal: React.FC<CreatePostModalProps> = ({
 
   return (
     <Dialog open={isOpen} onOpenChange={(open) => !open && handleClose()}>
-      <DialogContent className="max-w-sm sm:max-w-md w-full p-0 overflow-hidden bg-stone-950 text-white border-0 rounded-[32px] shadow-2xl h-[88vh] max-h-[780px] flex flex-col justify-between">
+      <DialogContent className="[&>button]:hidden max-w-sm sm:max-w-md w-full p-0 overflow-hidden bg-[#FAF9F5] text-stone-900 border border-stone-200/80 rounded-[28px] shadow-2xl h-[88vh] max-h-[720px] flex flex-col justify-between">
         {/* Real Device Native File Pickers */}
         <input
           type="file"
@@ -280,68 +267,72 @@ export const CreatePostModal: React.FC<CreatePostModalProps> = ({
           className="hidden"
         />
 
-        {/* Top Header with Mode Tabs */}
-        <div className="px-4 pt-4 pb-3 flex flex-col gap-3 shrink-0 border-b border-stone-900 bg-stone-950">
-          <div className="flex items-center justify-between">
+        {/* Top Header with Mode Tabs and Single Clean Close Button */}
+        <div className="px-5 pt-4 pb-3 flex items-center justify-between shrink-0 border-b border-stone-200/70 bg-white">
+          {/* Switch tabs: Question vs Photo */}
+          <div className="flex items-center gap-1 bg-stone-100 p-1 rounded-full border border-stone-200/60 shadow-inner">
             <button
-              onClick={handleClose}
-              className="w-8 h-8 rounded-full bg-stone-900 flex items-center justify-center hover:bg-stone-800 transition-colors"
+              type="button"
+              onClick={() => setPostMode("text")}
+              className={`px-3.5 py-1.5 rounded-full text-xs font-bold transition-all flex items-center gap-1.5 ${
+                postMode === "text"
+                  ? "bg-[#1E5E3A] text-white shadow-sm"
+                  : "text-stone-600 hover:text-stone-900"
+              }`}
             >
-              <X className="w-4 h-4 text-white" />
+              <MessageCircle className="w-3.5 h-3.5" />
+              <span>Ask Question</span>
             </button>
-
-            <div className="flex items-center gap-1 bg-stone-900 p-1 rounded-full border border-stone-800">
-              <button
-                type="button"
-                onClick={() => setPostMode("text")}
-                className={`px-3 py-1 rounded-full text-xs font-bold transition-all ${
-                  postMode === "text"
-                    ? "bg-[#1E5E3A] text-white shadow-sm"
-                    : "text-stone-400 hover:text-white"
-                }`}
-              >
-                💬 Ask Question
-              </button>
-              <button
-                type="button"
-                onClick={() => setPostMode("media")}
-                className={`px-3 py-1 rounded-full text-xs font-bold transition-all ${
-                  postMode === "media"
-                    ? "bg-[#1E5E3A] text-white shadow-sm"
-                    : "text-stone-400 hover:text-white"
-                }`}
-              >
-                📷 Photo / Video
-              </button>
-            </div>
-
-            <div className="w-8" />
+            <button
+              type="button"
+              onClick={() => setPostMode("media")}
+              className={`px-3.5 py-1.5 rounded-full text-xs font-bold transition-all flex items-center gap-1.5 ${
+                postMode === "media"
+                  ? "bg-[#1E5E3A] text-white shadow-sm"
+                  : "text-stone-600 hover:text-stone-900"
+              }`}
+            >
+              <ImageIcon className="w-3.5 h-3.5" />
+              <span>Photo / Video</span>
+            </button>
           </div>
+
+          {/* Single Close Button */}
+          <button
+            onClick={handleClose}
+            className="w-8 h-8 rounded-full bg-stone-100 hover:bg-stone-200 text-stone-600 flex items-center justify-center transition-colors active:scale-95"
+            aria-label="Close"
+          >
+            <X className="w-4 h-4" />
+          </button>
         </div>
 
         {/* ================= MODE 1: PURE TEXT / QUESTION POST ================= */}
         {postMode === "text" && (
-          <div className="flex-1 flex flex-col justify-between bg-stone-950 text-white overflow-hidden">
+          <div className="flex-1 flex flex-col justify-between overflow-hidden bg-[#FAF9F5]">
             <div className="flex-1 overflow-y-auto px-5 py-4 space-y-4">
               {/* Author badge */}
-              <div className="flex items-center gap-2.5">
-                <div className="w-9 h-9 rounded-full bg-emerald-900/60 text-emerald-300 font-bold flex items-center justify-center text-sm border border-emerald-500/30">
+              <div className="flex items-center gap-3 bg-white p-3 rounded-2xl border border-stone-200/70 shadow-sm">
+                <div className="w-10 h-10 rounded-full bg-[#E8F3ED] text-[#1E5E3A] font-bold flex items-center justify-center text-sm border border-emerald-600/20 shadow-sm shrink-0">
                   {currentUser.name.charAt(0).toUpperCase()}
                 </div>
                 <div>
-                  <h4 className="text-xs font-bold text-white leading-tight">
+                  <h4 className="text-sm font-bold text-stone-900 leading-tight">
                     {currentUser.name}
                   </h4>
-                  <p className="text-[10px] text-stone-400">
-                    Posting to BabyBites Mothers Community
+                  <p className="text-xs text-stone-500 flex items-center gap-1 mt-0.5">
+                    <span>BabyBites Mothers Community</span>
+                    <span>•</span>
+                    <span className="text-[#1E5E3A] font-semibold">Public</span>
                   </p>
                 </div>
               </div>
 
-              {/* Topic chips */}
-              <div className="space-y-1.5">
-                <label className="text-[11px] font-semibold text-stone-400 uppercase tracking-wider block">
-                  Select Topic (Optional):
+              {/* Topic chips (Clean & Comprehensible) */}
+              <div className="space-y-2">
+                <label className="text-xs font-bold text-stone-700 tracking-wide flex items-center gap-1.5">
+                  <Sparkles className="w-3.5 h-3.5 text-[#1E5E3A]" />
+                  <span>Topic (Optional):</span>
                 </label>
                 <div className="flex flex-wrap gap-1.5">
                   {QUICK_TOPICS.map((topic) => {
@@ -353,8 +344,8 @@ export const CreatePostModal: React.FC<CreatePostModalProps> = ({
                         onClick={() => setSelectedTopic(isSelected ? null : topic)}
                         className={`text-xs px-3 py-1.5 rounded-full border transition-all ${
                           isSelected
-                            ? "bg-emerald-600 border-emerald-500 text-white font-bold"
-                            : "bg-stone-900 border-stone-800 text-stone-300 hover:bg-stone-800"
+                            ? "bg-[#1E5E3A] border-[#1E5E3A] text-white font-bold shadow-sm scale-[1.02]"
+                            : "bg-white border-stone-200 text-stone-700 hover:bg-stone-50 hover:border-stone-300 font-medium"
                         }`}
                       >
                         {topic}
@@ -364,54 +355,41 @@ export const CreatePostModal: React.FC<CreatePostModalProps> = ({
                 </div>
               </div>
 
-              {/* Text Area */}
-              <div className="bg-stone-900/80 rounded-2xl p-3.5 border border-stone-800 space-y-2">
-                <Textarea
-                  placeholder="Type your question, experience, or weaning doubt here... other mothers will be able to answer, like, and support you!"
-                  value={caption}
-                  onChange={(e) => setCaption(e.target.value)}
-                  className="w-full bg-transparent border-0 text-white placeholder:text-stone-500 resize-none text-sm p-0 focus-visible:ring-0 min-h-[140px]"
-                  autoFocus
-                />
+              {/* Text Area (Inviting, Light & High Contrast) */}
+              <div className="space-y-1.5">
+                <label className="text-xs font-bold text-stone-700 tracking-wide">
+                  Your Question or Experience:
+                </label>
+                <div className="bg-white rounded-2xl p-3.5 border border-stone-200/80 shadow-sm focus-within:border-[#1E5E3A] focus-within:ring-2 focus-within:ring-[#1E5E3A]/10 transition-all">
+                  <Textarea
+                    placeholder="Type your question, experience, or weaning doubt here... other mothers will be able to answer, like, and support you!"
+                    value={caption}
+                    onChange={(e) => setCaption(e.target.value)}
+                    className="w-full bg-transparent border-0 text-stone-900 placeholder:text-stone-400 resize-none text-sm leading-relaxed p-0 focus-visible:ring-0 min-h-[160px]"
+                    autoFocus
+                  />
+                </div>
               </div>
 
-              {/* Location Tag */}
-              <div className="space-y-1.5">
-                <label className="text-[11px] font-semibold text-stone-400 uppercase tracking-wider block">
-                  Add Context / Location (Optional):
-                </label>
-                <div className="flex flex-wrap gap-1.5">
-                  {SUGGESTED_LOCATIONS.map((loc) => {
-                    const isSelected = location === loc;
-                    return (
-                      <button
-                        key={loc}
-                        type="button"
-                        onClick={() => setLocation(isSelected ? null : loc)}
-                        className={`text-[11px] px-2.5 py-1 rounded-full border transition-colors ${
-                          isSelected
-                            ? "bg-[#0095F6] border-[#0095F6] text-white font-bold"
-                            : "bg-stone-900 border-stone-800 text-stone-400 hover:bg-stone-800"
-                        }`}
-                      >
-                        {loc}
-                      </button>
-                    );
-                  })}
-                </div>
+              {/* Helpful community tip */}
+              <div className="bg-emerald-50/70 border border-emerald-200/60 rounded-xl p-3 flex items-start gap-2.5">
+                <HelpCircle className="w-4 h-4 text-[#1E5E3A] shrink-0 mt-0.5" />
+                <p className="text-xs text-[#1E5E3A]/90 leading-relaxed font-medium">
+                  Mothers in the community will see your question and reply with helpful tips and encouragement.
+                </p>
               </div>
             </div>
 
             {/* Bottom Submit Bar */}
-            <div className="shrink-0 px-4 py-3 bg-stone-950 border-t border-stone-900 flex items-center justify-between">
-              <span className="text-xs text-stone-400">
-                {caption.trim().length > 0 ? `${caption.trim().length} characters` : "Ready to share"}
+            <div className="shrink-0 px-5 py-3.5 bg-white border-t border-stone-200/80 flex items-center justify-between">
+              <span className="text-xs text-stone-500 font-medium">
+                {caption.trim().length > 0 ? `${caption.trim().length} characters` : "Write something to post"}
               </span>
 
               <Button
                 onClick={handleShare}
                 disabled={isSubmitting || !caption.trim()}
-                className="rounded-full bg-[#1E5E3A] hover:bg-[#16482c] disabled:bg-stone-800 disabled:text-stone-500 text-white font-bold text-sm px-6 h-10 shadow-lg flex items-center gap-1.5 transition-transform active:scale-95"
+                className="rounded-full bg-[#1E5E3A] hover:bg-[#16482c] disabled:opacity-40 text-white font-bold text-sm px-6 h-10 shadow-md flex items-center gap-1.5 transition-transform active:scale-95 cursor-pointer"
               >
                 {isSubmitting ? "Sharing..." : "Post Question 🎉"}
               </Button>
@@ -423,23 +401,23 @@ export const CreatePostModal: React.FC<CreatePostModalProps> = ({
         {postMode === "media" && (
           <>
             {step === "media" ? (
-              <div className="flex-1 flex flex-col justify-between bg-black text-white h-full overflow-hidden">
+              <div className="flex-1 flex flex-col justify-between bg-[#FAF9F5] h-full overflow-hidden">
                 <div className="flex-1 flex flex-col items-center justify-center px-6 py-4 overflow-y-auto">
                   {selectedMediaUrl ? (
                     <div className="w-full flex-1 flex flex-col items-center justify-center relative">
-                      <div className="relative w-full max-h-[50vh] rounded-2xl overflow-hidden bg-stone-900 border border-stone-800 flex items-center justify-center shadow-lg">
+                      <div className="relative w-full max-h-[46vh] rounded-2xl overflow-hidden bg-white border border-stone-200/80 flex items-center justify-center shadow-md">
                         {selectedMediaType === "video" ? (
                           <video
                             src={selectedMediaUrl}
                             controls
                             playsInline
-                            className="w-full max-h-[48vh] object-contain"
+                            className="w-full max-h-[44vh] object-contain"
                           />
                         ) : (
                           <img
                             src={selectedMediaUrl}
                             alt="Preview"
-                            className="w-full max-h-[48vh] object-contain"
+                            className="w-full max-h-[44vh] object-contain"
                           />
                         )}
                       </div>
@@ -447,50 +425,50 @@ export const CreatePostModal: React.FC<CreatePostModalProps> = ({
                       <div className="flex items-center gap-2 mt-4">
                         <button
                           onClick={() => fileInputRef.current?.click()}
-                          className="px-4 py-2 rounded-full bg-stone-900 hover:bg-stone-800 border border-stone-700 text-xs font-semibold text-white flex items-center gap-1.5 transition-colors"
+                          className="px-4 py-2 rounded-full bg-white hover:bg-stone-50 border border-stone-200 text-xs font-semibold text-stone-700 flex items-center gap-1.5 transition-colors shadow-sm"
                         >
-                          <ImageIcon className="w-4 h-4 text-sky-400" />
+                          <ImageIcon className="w-4 h-4 text-[#1E5E3A]" />
                           <span>Change File</span>
                         </button>
                         <button
                           onClick={() => cameraInputRef.current?.click()}
-                          className="px-4 py-2 rounded-full bg-stone-900 hover:bg-stone-800 border border-stone-700 text-xs font-semibold text-white flex items-center gap-1.5 transition-colors"
+                          className="px-4 py-2 rounded-full bg-white hover:bg-stone-50 border border-stone-200 text-xs font-semibold text-stone-700 flex items-center gap-1.5 transition-colors shadow-sm"
                         >
-                          <Camera className="w-4 h-4 text-emerald-400" />
+                          <Camera className="w-4 h-4 text-[#1E5E3A]" />
                           <span>Retake Photo</span>
                         </button>
                       </div>
                     </div>
                   ) : (
-                    <div className="w-full max-w-xs text-center space-y-6">
-                      <div className="w-20 h-20 rounded-full bg-gradient-to-tr from-emerald-500/20 via-sky-500/20 to-teal-500/20 border border-emerald-500/30 flex items-center justify-center mx-auto text-emerald-400">
-                        <Smartphone className="w-10 h-10" />
+                    <div className="w-full max-w-xs text-center space-y-5 bg-white p-6 rounded-3xl border border-stone-200/80 shadow-sm">
+                      <div className="w-16 h-16 rounded-2xl bg-[#E8F3ED] border border-emerald-600/20 flex items-center justify-center mx-auto text-[#1E5E3A] shadow-sm">
+                        <Camera className="w-8 h-8" />
                       </div>
 
-                      <div className="space-y-1.5">
-                        <h4 className="text-lg font-bold text-white">
+                      <div className="space-y-1">
+                        <h4 className="text-base font-bold text-stone-900">
                           Select Photo or Video
                         </h4>
-                        <p className="text-xs text-stone-400 leading-relaxed">
-                          Choose a photo or video from your device gallery to share your baby's weaning meal.
+                        <p className="text-xs text-stone-500 leading-relaxed">
+                          Share your baby's weaning meal or food milestone with other mothers.
                         </p>
                       </div>
 
-                      <div className="space-y-3 pt-2">
+                      <div className="space-y-2.5 pt-1">
                         <Button
                           onClick={() => fileInputRef.current?.click()}
-                          className="w-full rounded-2xl bg-[#1E5E3A] hover:bg-[#16482c] text-white font-bold h-12 flex items-center justify-center gap-2.5 shadow-lg active:scale-98 transition-all"
+                          className="w-full rounded-full bg-[#1E5E3A] hover:bg-[#16482c] text-white font-bold h-11 flex items-center justify-center gap-2 shadow-md active:scale-98 transition-all cursor-pointer"
                         >
-                          <ImageIcon className="w-5 h-5" />
+                          <ImageIcon className="w-4 h-4" />
                           <span>Open Gallery</span>
                         </Button>
 
                         <Button
                           onClick={() => cameraInputRef.current?.click()}
                           variant="outline"
-                          className="w-full rounded-2xl border-stone-700 bg-stone-900 hover:bg-stone-800 text-stone-200 font-semibold h-12 flex items-center justify-center gap-2.5 active:scale-98 transition-all"
+                          className="w-full rounded-full border-stone-200 bg-stone-50 hover:bg-stone-100 text-stone-700 font-semibold h-11 flex items-center justify-center gap-2 active:scale-98 transition-all cursor-pointer"
                         >
-                          <Camera className="w-5 h-5 text-emerald-400" />
+                          <Camera className="w-4 h-4 text-[#1E5E3A]" />
                           <span>Take Photo</span>
                         </Button>
                       </div>
@@ -498,8 +476,8 @@ export const CreatePostModal: React.FC<CreatePostModalProps> = ({
                   )}
                 </div>
 
-                <div className="shrink-0 px-4 py-3 bg-stone-950 border-t border-stone-900 flex items-center justify-between">
-                  <span className="text-xs text-stone-400">
+                <div className="shrink-0 px-5 py-3.5 bg-white border-t border-stone-200/80 flex items-center justify-between">
+                  <span className="text-xs text-stone-500 font-medium">
                     {selectedMediaUrl ? "Media selected" : "Select a photo or video"}
                   </span>
 
@@ -512,7 +490,7 @@ export const CreatePostModal: React.FC<CreatePostModalProps> = ({
                       }
                     }}
                     disabled={!selectedMediaUrl}
-                    className="rounded-full bg-[#1E5E3A] hover:bg-[#16482c] disabled:bg-stone-800 disabled:text-stone-500 text-white font-bold text-sm px-6 h-10 shadow-lg flex items-center gap-1.5 transition-transform active:scale-95"
+                    className="rounded-full bg-[#1E5E3A] hover:bg-[#16482c] disabled:opacity-40 text-white font-bold text-sm px-6 h-10 shadow-md flex items-center gap-1.5 transition-transform active:scale-95 cursor-pointer"
                   >
                     <span>Next</span>
                     <ArrowRight className="w-4 h-4 stroke-[2.5]" />
@@ -520,24 +498,24 @@ export const CreatePostModal: React.FC<CreatePostModalProps> = ({
                 </div>
               </div>
             ) : (
-              <div className="flex-1 flex flex-col justify-between bg-black text-white h-full overflow-hidden">
-                <div className="px-4 pt-3 pb-2 flex items-center justify-between border-b border-stone-900 shrink-0">
+              <div className="flex-1 flex flex-col justify-between bg-[#FAF9F5] h-full overflow-hidden">
+                <div className="px-5 pt-3 pb-2 flex items-center justify-between border-b border-stone-200/70 bg-white shrink-0">
                   <button
                     onClick={() => setStep("media")}
-                    className="w-8 h-8 rounded-full bg-stone-900 flex items-center justify-center hover:bg-stone-800 transition-colors"
+                    className="w-8 h-8 rounded-full bg-stone-100 hover:bg-stone-200 text-stone-600 flex items-center justify-center transition-colors"
                   >
-                    <ArrowLeft className="w-4 h-4 text-white" />
+                    <ArrowLeft className="w-4 h-4" />
                   </button>
-                  <h2 className="text-sm font-bold text-white tracking-wide">
+                  <h2 className="text-sm font-bold text-stone-800">
                     Add Caption
                   </h2>
                   <div className="w-8" />
                 </div>
 
-                <div className="flex-1 overflow-y-auto px-4 py-4 space-y-4">
-                  <div className="flex gap-3">
+                <div className="flex-1 overflow-y-auto px-5 py-4 space-y-4">
+                  <div className="flex gap-3 bg-white p-3 rounded-2xl border border-stone-200/70 shadow-sm">
                     {selectedMediaUrl && (
-                      <div className="w-20 h-20 rounded-xl overflow-hidden bg-stone-900 border border-stone-800 shrink-0 flex items-center justify-center">
+                      <div className="w-20 h-20 rounded-xl overflow-hidden bg-stone-100 border border-stone-200 shrink-0 flex items-center justify-center shadow-inner">
                         {selectedMediaType === "video" ? (
                           <video
                             src={selectedMediaUrl}
@@ -557,42 +535,16 @@ export const CreatePostModal: React.FC<CreatePostModalProps> = ({
                         placeholder="Write a caption... share how your baby liked this meal or share a quick tip!"
                         value={caption}
                         onChange={(e) => setCaption(e.target.value)}
-                        className="w-full bg-transparent border-0 text-white placeholder:text-stone-500 resize-none text-sm p-0 focus-visible:ring-0 min-h-[72px]"
+                        className="w-full bg-transparent border-0 text-stone-900 placeholder:text-stone-400 resize-none text-sm p-0 focus-visible:ring-0 min-h-[76px]"
                       />
-                    </div>
-                  </div>
-
-                  <div className="pt-2 border-t border-stone-900">
-                    <div className="flex items-center gap-2 mb-2 text-xs font-semibold text-stone-300">
-                      <MapPin className="w-4 h-4 text-emerald-400" />
-                      <span>Add Location</span>
-                    </div>
-                    <div className="flex flex-wrap gap-1.5">
-                      {SUGGESTED_LOCATIONS.map((loc) => {
-                        const isSelected = location === loc;
-                        return (
-                          <button
-                            key={loc}
-                            type="button"
-                            onClick={() => setLocation(isSelected ? null : loc)}
-                            className={`text-[11px] px-3 py-1.5 rounded-full border transition-colors ${
-                              isSelected
-                                ? "bg-[#0095F6] border-[#0095F6] text-white font-bold"
-                                : "bg-stone-900 border-stone-800 text-stone-300 hover:bg-stone-800"
-                            }`}
-                          >
-                            {loc}
-                          </button>
-                        );
-                      })}
                     </div>
                   </div>
                 </div>
 
-                <div className="shrink-0 px-4 py-3 bg-stone-950 border-t border-stone-900 flex items-center justify-between">
+                <div className="shrink-0 px-5 py-3.5 bg-white border-t border-stone-200/80 flex items-center justify-between">
                   <button
                     onClick={() => setStep("media")}
-                    className="text-xs text-stone-400 hover:text-white"
+                    className="text-xs font-semibold text-stone-500 hover:text-stone-800"
                   >
                     Change photo
                   </button>
@@ -600,7 +552,7 @@ export const CreatePostModal: React.FC<CreatePostModalProps> = ({
                   <Button
                     onClick={handleShare}
                     disabled={isSubmitting}
-                    className="rounded-full bg-[#1E5E3A] hover:bg-[#16482c] disabled:bg-stone-800 text-white font-bold text-sm px-6 h-10 shadow-lg flex items-center gap-1.5 transition-transform active:scale-95"
+                    className="rounded-full bg-[#1E5E3A] hover:bg-[#16482c] disabled:opacity-40 text-white font-bold text-sm px-6 h-10 shadow-md flex items-center gap-1.5 transition-transform active:scale-95 cursor-pointer"
                   >
                     {isSubmitting ? "Sharing..." : "Share Post 🎉"}
                   </Button>
