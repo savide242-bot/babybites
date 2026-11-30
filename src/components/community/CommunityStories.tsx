@@ -15,52 +15,7 @@ export interface StoryItem {
   time_ago: string;
 }
 
-const SAMPLE_STORIES: StoryItem[] = [
-  {
-    id: "story-emily-1",
-    author_name: "Emily Harter",
-    baby_name: "Sophie",
-    baby_age: "7m",
-    avatar: "https://images.unsplash.com/photo-1544005313-94ddf0286df2?w=150&auto=format&fit=crop&q=80",
-    story_image: "https://images.unsplash.com/photo-1596797038530-2c107229654b?w=600&auto=format&fit=crop&q=80",
-    media_type: "image",
-    caption: "Sophie loved her first steamed broccoli tree today! 🥦 Tip: keep stems long so little hands can grip easily.",
-    time_ago: "2h ago",
-  },
-  {
-    id: "story-jessica-2",
-    author_name: "Dr. Jessica BLW",
-    baby_name: "Leo",
-    baby_age: "9m",
-    avatar: "https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?w=150&auto=format&fit=crop&q=80",
-    story_image: "https://images.unsplash.com/photo-1540420773420-3366772f4999?w=600&auto=format&fit=crop&q=80",
-    media_type: "image",
-    caption: "Quick reminder: Gagging is normal and safe, choking is silent! Stay calm and trust baby's natural reflexes. ✨",
-    time_ago: "4h ago",
-  },
-  {
-    id: "story-maria-3",
-    author_name: "Maria Silva",
-    baby_name: "Lucas",
-    baby_age: "6m",
-    avatar: "https://images.unsplash.com/photo-1580489944761-15a19d654956?w=150&auto=format&fit=crop&q=80",
-    story_image: "https://images.unsplash.com/photo-1519708227418-c8fd9a32b7a2?w=600&auto=format&fit=crop&q=80",
-    media_type: "image",
-    caption: "Avocado spears roll-coated with toasted oats! Zero slips and baby devoured it all! 🥑🥑",
-    time_ago: "6h ago",
-  },
-  {
-    id: "story-sarah-4",
-    author_name: "Sarah Jenkins",
-    baby_name: "Maya",
-    baby_age: "11m",
-    avatar: "https://images.unsplash.com/photo-1534528741775-53994a69daeb?w=150&auto=format&fit=crop&q=80",
-    story_image: "https://images.unsplash.com/photo-1505253758473-96b7015fcd40?w=600&auto=format&fit=crop&q=80",
-    media_type: "image",
-    caption: "Batch-baked 12 sweet potato and apple mini-frittatas for the freezer! Meal prep win! 🍠🥞",
-    time_ago: "8h ago",
-  },
-];
+const SAMPLE_STORIES: StoryItem[] = [];
 
 const STORIES_STORAGE_KEY = "babybites_community_stories_v2";
 
@@ -84,7 +39,19 @@ export const CommunityStories: React.FC<CommunityStoriesProps> = ({
       const saved = localStorage.getItem(STORIES_STORAGE_KEY);
       if (saved) {
         const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed) && parsed.length > 0) return parsed;
+        if (Array.isArray(parsed)) {
+          // Filter out any mock/fictitious stories
+          const realStories = parsed.filter(
+            (s: any) =>
+              !s.id.startsWith("story-emily-") &&
+              !s.id.startsWith("story-jessica-") &&
+              !s.id.startsWith("story-maria-") &&
+              !s.id.startsWith("story-sarah-") &&
+              !s.id.startsWith("sample-")
+          );
+          localStorage.setItem(STORIES_STORAGE_KEY, JSON.stringify(realStories));
+          return realStories;
+        }
       }
       return [];
     } catch {
@@ -120,7 +87,7 @@ export const CommunityStories: React.FC<CommunityStoriesProps> = ({
     return () => window.removeEventListener("babygram:story_viewed", handleStoryViewed);
   }, []);
 
-  const rawStories = allStories.length > 0 ? allStories : SAMPLE_STORIES;
+  const rawStories = allStories;
 
   // Requirement 4: Unviewed stories appear FIRST, viewed stories pass to the LAST
   const visibleStories = [...rawStories].sort((a, b) => {
