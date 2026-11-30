@@ -82,6 +82,8 @@ const AppContent = () => {
   
   // Check if current route should be fullscreen (no header/bottom nav)
   const isFullscreenRoute = FULLSCREEN_ROUTES.includes(location.pathname);
+  const isAdminRoute = location.pathname.startsWith("/admin");
+  const showBottomNav = !isFullscreenRoute && !isAdminRoute;
 
   // Activate PWA install detection and notifications
   usePWAInstall();
@@ -108,8 +110,8 @@ const AppContent = () => {
       <AtmosphericBackground />
       <LiveVisualInspector />
       <AdminPreviewBanner />
-      {!isFullscreenRoute && <Header />}
-      {!isFullscreenRoute && <BottomNavigation />}
+      {!isFullscreenRoute && !isAdminRoute && <Header />}
+      {showBottomNav && <BottomNavigation />}
       <OfflineIndicator />
       <WhatsAppButton />
       <BirthdayCelebrationModal />

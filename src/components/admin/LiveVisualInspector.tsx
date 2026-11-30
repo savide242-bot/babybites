@@ -334,8 +334,8 @@ export const LiveVisualInspector: React.FC = () => {
     handleCancel();
   };
 
-  // Only visible to admin or when actively turned on
-  if (!isAdmin && !settings.isInspectorActive) {
+  // Only visible when actively turned on from Visual Theme
+  if (!settings.isInspectorActive) {
     return null;
   }
 

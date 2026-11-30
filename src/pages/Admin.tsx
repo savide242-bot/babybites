@@ -1,5 +1,5 @@
 import { useAdminRole } from '@/hooks/useAdminRole';
-import { Navigate } from 'react-router-dom';
+import { Navigate, useNavigate, Link } from 'react-router-dom';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/components/ui/tabs';
 import { Skeleton } from '@/components/ui/skeleton';
 import { Button } from '@/components/ui/button';
@@ -13,7 +13,11 @@ import VideoRecipeManager from '@/components/admin/VideoRecipeManager';
 import FinancialManagement from '@/components/admin/FinancialManagement';
 import { RecipeManagement } from '@/components/admin/RecipeManagement';
 import AdminRecipeImages from '@/pages/AdminRecipeImages';
-import { Shield, Users, Bell, Activity, MessageSquare, Server, Film, ExternalLink, DollarSign, UtensilsCrossed, Image as ImageIcon, Palette, Cloud } from 'lucide-react';
+import { 
+  Shield, Users, Bell, Activity, MessageSquare, Server, 
+  Film, ExternalLink, DollarSign, UtensilsCrossed, Image as ImageIcon, 
+  Palette, Cloud, ArrowLeft, Sparkles
+} from 'lucide-react';
 import { ThemeManagement } from '@/components/admin/ThemeManagement';
 import CloudQuotaMonitor from '@/components/admin/CloudQuotaMonitor';
 
@@ -21,12 +25,13 @@ const PREVIEW_URL = 'https://app.babybites.space';
 
 const Admin = () => {
   const { isAdmin, isLoading } = useAdminRole();
+  const navigate = useNavigate();
 
   if (isLoading) {
     return (
-      <div className="min-h-screen bg-background pb-24 lg:pb-8 container mx-auto p-4 space-y-4">
+      <div className="min-h-screen bg-[#FAF9F5] dark:bg-[#0f1411] container mx-auto p-4 space-y-4">
         <Skeleton className="h-12 w-48" />
-        <Skeleton className="h-96 w-full" />
+        <Skeleton className="h-96 w-full rounded-3xl" />
       </div>
     );
   }
@@ -36,88 +41,174 @@ const Admin = () => {
   }
 
   return (
-    <div className="min-h-screen bg-background pb-24 lg:pb-8 container mx-auto p-3 sm:p-4 space-y-6 w-full max-w-full overflow-x-hidden min-w-0">
-      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
-        <div className="flex items-center gap-3">
-          <Shield className="h-8 w-8 text-primary" />
-          <h1 className="text-3xl font-bold">Admin Panel</h1>
+    <div className="min-h-screen bg-[#FAF9F5] dark:bg-[#0f1411] text-stone-900 dark:text-stone-100 pb-16 w-full max-w-full overflow-x-hidden min-w-0 transition-colors">
+      {/* Executive Admin Header */}
+      <header className="sticky top-0 z-40 bg-white/95 dark:bg-[#151a17]/95 backdrop-blur-md border-b border-stone-200/80 dark:border-stone-800 shadow-xs px-3 sm:px-6 py-3 transition-colors">
+        <div className="max-w-7xl mx-auto flex items-center justify-between gap-3">
+          <div className="flex items-center gap-2.5">
+            <Button
+              variant="ghost"
+              size="sm"
+              onClick={() => navigate('/')}
+              className="h-9 px-2.5 rounded-full text-stone-600 dark:text-stone-300 hover:text-stone-900 dark:hover:text-white hover:bg-stone-100 dark:hover:bg-stone-800 flex items-center gap-1.5 font-semibold text-xs transition-colors"
+            >
+              <ArrowLeft className="h-4 w-4" />
+              <span>Back to App</span>
+            </Button>
+
+            <div className="h-4 w-[1px] bg-stone-300 dark:bg-stone-700 hidden sm:block" />
+
+            <div className="flex items-center gap-2">
+              <div className="w-8 h-8 rounded-xl bg-[#E8F3ED] text-[#1E5E3A] flex items-center justify-center shadow-xs border border-emerald-600/20">
+                <Shield className="h-4 w-4" />
+              </div>
+              <div>
+                <h1 className="text-sm sm:text-base font-bold text-stone-900 dark:text-white leading-tight flex items-center gap-1.5">
+                  Admin Console
+                  <span className="text-[10px] font-semibold bg-emerald-100 dark:bg-emerald-950/80 text-[#1E5E3A] dark:text-emerald-300 px-2 py-0.5 rounded-full hidden sm:inline-block">
+                    Super Admin
+                  </span>
+                </h1>
+                <p className="text-[10px] text-stone-500 hidden sm:block">
+                  BabyBites Operations & User Intelligence
+                </p>
+              </div>
+            </div>
+          </div>
+
+          <div className="flex items-center gap-2">
+            <Button
+              variant="outline"
+              size="sm"
+              onClick={() => window.open(PREVIEW_URL, '_blank', 'noopener,noreferrer')}
+              className="h-8 px-2.5 text-xs rounded-full border-stone-200 dark:border-stone-700 bg-stone-50 dark:bg-stone-800/80 text-stone-700 dark:text-stone-200 hover:bg-stone-100 transition-all font-semibold shadow-xs flex items-center gap-1.5"
+            >
+              <ExternalLink className="h-3.5 w-3.5 text-emerald-600" />
+              <span className="hidden sm:inline">Open App Preview</span>
+              <span className="sm:hidden">App</span>
+            </Button>
+          </div>
         </div>
-        <Button
-          variant="outline"
-          onClick={() => window.open(PREVIEW_URL, '_blank', 'noopener,noreferrer')}
-          className="gap-2 bg-gradient-to-r from-gold/10 to-primary/10 border-gold/40 hover:from-gold/20 hover:to-primary/20"
-          title="Always serves the freshest build"
-        >
-          <ExternalLink className="h-4 w-4" />
-          🔄 Open Latest Version
-        </Button>
-      </div>
+      </header>
 
-      <Tabs defaultValue="dashboard" className="w-full">
-        <TabsList className="grid w-full grid-cols-4 sm:grid-cols-6 lg:grid-cols-12 h-auto overflow-x-auto min-w-0">
-          <TabsTrigger value="theme" className="flex items-center gap-2 bg-gradient-to-r from-emerald-500/10 to-teal-500/10 data-[state=active]:from-emerald-500 data-[state=active]:text-white">
-            <Palette className="h-4 w-4 text-emerald-600 dark:text-emerald-400 group-data-[state=active]:text-white" />
-            <span className="font-semibold">Visual Theme</span>
-          </TabsTrigger>
-          <TabsTrigger value="recipes" className="flex items-center gap-2">
-            <UtensilsCrossed className="h-4 w-4" />
-            <span className="hidden sm:inline">Recipes</span>
-          </TabsTrigger>
-          <TabsTrigger value="images" className="flex items-center gap-2">
-            <ImageIcon className="h-4 w-4" />
-            <span className="hidden sm:inline">Images</span>
-          </TabsTrigger>
-          <TabsTrigger value="dashboard" className="flex items-center gap-2">
-            <Activity className="h-4 w-4" />
-            <span className="hidden sm:inline">Dashboard</span>
-          </TabsTrigger>
-          <TabsTrigger value="financial" className="flex items-center gap-2">
-            <DollarSign className="h-4 w-4" />
-            <span className="hidden sm:inline">Finance</span>
-          </TabsTrigger>
-          <TabsTrigger value="videos" className="flex items-center gap-2">
-            <Film className="h-4 w-4" />
-            <span className="hidden sm:inline">Videos</span>
-          </TabsTrigger>
-          <TabsTrigger value="users" className="flex items-center gap-2">
-            <Users className="h-4 w-4" />
-            <span className="hidden sm:inline">Users</span>
-          </TabsTrigger>
-          <TabsTrigger value="notifications" className="flex items-center gap-2">
-            <Bell className="h-4 w-4" />
-            <span className="hidden sm:inline">Notifications</span>
-          </TabsTrigger>
-          <TabsTrigger value="content" className="flex items-center gap-2">
-            <MessageSquare className="h-4 w-4" />
-            <span className="hidden sm:inline">Community</span>
-          </TabsTrigger>
-          <TabsTrigger value="health" className="flex items-center gap-2">
-            <Server className="h-4 w-4" />
-            <span className="hidden sm:inline">System</span>
-          </TabsTrigger>
-          <TabsTrigger value="quotas" className="flex items-center gap-2 bg-gradient-to-r from-emerald-500/10 to-teal-500/10 data-[state=active]:from-emerald-600 data-[state=active]:text-white">
-            <Cloud className="h-4 w-4 text-emerald-600 dark:text-emerald-400 group-data-[state=active]:text-white" />
-            <span className="font-semibold">Cloud Quotas</span>
-          </TabsTrigger>
-          <TabsTrigger value="logs" className="flex items-center gap-2">
-            <Activity className="h-4 w-4" />
-            <span className="hidden sm:inline">Logs</span>
-          </TabsTrigger>
-        </TabsList>
+      {/* Main Admin Body */}
+      <main className="max-w-7xl mx-auto p-3 sm:p-6 space-y-6">
+        <Tabs defaultValue="users" className="w-full space-y-4">
+          {/* Horizontal Smooth Scrollable Tabs Pill Bar */}
+          <div className="w-full overflow-x-auto no-scrollbar pb-1">
+            <TabsList className="inline-flex w-auto min-w-full p-1.5 bg-white dark:bg-stone-900/90 rounded-2xl border border-stone-200/80 dark:border-stone-800 gap-1.5 shadow-xs">
+              <TabsTrigger 
+                value="users" 
+                className="flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-semibold shrink-0 transition-all data-[state=active]:bg-[#1E5E3A] data-[state=active]:text-white data-[state=active]:shadow-xs text-stone-600 dark:text-stone-300"
+              >
+                <Users className="h-4 w-4" />
+                <span>Users</span>
+              </TabsTrigger>
 
-        <TabsContent value="theme" className="mt-6"><ThemeManagement /></TabsContent>
-        <TabsContent value="recipes" className="mt-6"><RecipeManagement /></TabsContent>
-        <TabsContent value="images" className="mt-6"><AdminRecipeImages /></TabsContent>
-        <TabsContent value="dashboard" className="mt-6"><AdminDashboard /></TabsContent>
-        <TabsContent value="financial" className="mt-6"><FinancialManagement /></TabsContent>
-        <TabsContent value="videos" className="mt-6"><VideoRecipeManager /></TabsContent>
-        <TabsContent value="users" className="mt-6"><UserManagement /></TabsContent>
-        <TabsContent value="notifications" className="mt-6"><NotificationComposer /></TabsContent>
-        <TabsContent value="content" className="mt-6"><ContentModeration /></TabsContent>
-        <TabsContent value="health" className="mt-6"><SystemHealth /></TabsContent>
-        <TabsContent value="quotas" className="mt-6"><CloudQuotaMonitor /></TabsContent>
-        <TabsContent value="logs" className="mt-6"><ActivityLogs /></TabsContent>
-      </Tabs>
+              <TabsTrigger 
+                value="dashboard" 
+                className="flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-semibold shrink-0 transition-all data-[state=active]:bg-[#1E5E3A] data-[state=active]:text-white data-[state=active]:shadow-xs text-stone-600 dark:text-stone-300"
+              >
+                <Activity className="h-4 w-4" />
+                <span>Dashboard</span>
+              </TabsTrigger>
+
+              <TabsTrigger 
+                value="financial" 
+                className="flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-semibold shrink-0 transition-all data-[state=active]:bg-[#1E5E3A] data-[state=active]:text-white data-[state=active]:shadow-xs text-stone-600 dark:text-stone-300"
+              >
+                <DollarSign className="h-4 w-4" />
+                <span>Finance</span>
+              </TabsTrigger>
+
+              <TabsTrigger 
+                value="recipes" 
+                className="flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-semibold shrink-0 transition-all data-[state=active]:bg-[#1E5E3A] data-[state=active]:text-white data-[state=active]:shadow-xs text-stone-600 dark:text-stone-300"
+              >
+                <UtensilsCrossed className="h-4 w-4" />
+                <span>Recipes</span>
+              </TabsTrigger>
+
+              <TabsTrigger 
+                value="images" 
+                className="flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-semibold shrink-0 transition-all data-[state=active]:bg-[#1E5E3A] data-[state=active]:text-white data-[state=active]:shadow-xs text-stone-600 dark:text-stone-300"
+              >
+                <ImageIcon className="h-4 w-4" />
+                <span>Images</span>
+              </TabsTrigger>
+
+              <TabsTrigger 
+                value="theme" 
+                className="flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-semibold shrink-0 transition-all data-[state=active]:bg-[#1E5E3A] data-[state=active]:text-white data-[state=active]:shadow-xs text-stone-600 dark:text-stone-300"
+              >
+                <Palette className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
+                <span>Theme</span>
+              </TabsTrigger>
+
+              <TabsTrigger 
+                value="notifications" 
+                className="flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-semibold shrink-0 transition-all data-[state=active]:bg-[#1E5E3A] data-[state=active]:text-white data-[state=active]:shadow-xs text-stone-600 dark:text-stone-300"
+              >
+                <Bell className="h-4 w-4" />
+                <span>Notifications</span>
+              </TabsTrigger>
+
+              <TabsTrigger 
+                value="quotas" 
+                className="flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-semibold shrink-0 transition-all data-[state=active]:bg-[#1E5E3A] data-[state=active]:text-white data-[state=active]:shadow-xs text-stone-600 dark:text-stone-300"
+              >
+                <Cloud className="h-4 w-4 text-emerald-600 dark:text-emerald-400" />
+                <span>Cloud Quotas</span>
+              </TabsTrigger>
+
+              <TabsTrigger 
+                value="videos" 
+                className="flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-semibold shrink-0 transition-all data-[state=active]:bg-[#1E5E3A] data-[state=active]:text-white data-[state=active]:shadow-xs text-stone-600 dark:text-stone-300"
+              >
+                <Film className="h-4 w-4" />
+                <span>Videos</span>
+              </TabsTrigger>
+
+              <TabsTrigger 
+                value="health" 
+                className="flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-semibold shrink-0 transition-all data-[state=active]:bg-[#1E5E3A] data-[state=active]:text-white data-[state=active]:shadow-xs text-stone-600 dark:text-stone-300"
+              >
+                <Server className="h-4 w-4" />
+                <span>System</span>
+              </TabsTrigger>
+
+              <TabsTrigger 
+                value="content" 
+                className="flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-semibold shrink-0 transition-all data-[state=active]:bg-[#1E5E3A] data-[state=active]:text-white data-[state=active]:shadow-xs text-stone-600 dark:text-stone-300"
+              >
+                <MessageSquare className="h-4 w-4" />
+                <span>Community</span>
+              </TabsTrigger>
+
+              <TabsTrigger 
+                value="logs" 
+                className="flex items-center gap-2 px-3.5 py-2 rounded-xl text-xs font-semibold shrink-0 transition-all data-[state=active]:bg-[#1E5E3A] data-[state=active]:text-white data-[state=active]:shadow-xs text-stone-600 dark:text-stone-300"
+              >
+                <Activity className="h-4 w-4" />
+                <span>Logs</span>
+              </TabsTrigger>
+            </TabsList>
+          </div>
+
+          <TabsContent value="users" className="mt-4"><UserManagement /></TabsContent>
+          <TabsContent value="dashboard" className="mt-4"><AdminDashboard /></TabsContent>
+          <TabsContent value="financial" className="mt-4"><FinancialManagement /></TabsContent>
+          <TabsContent value="recipes" className="mt-4"><RecipeManagement /></TabsContent>
+          <TabsContent value="images" className="mt-4"><AdminRecipeImages /></TabsContent>
+          <TabsContent value="theme" className="mt-4"><ThemeManagement /></TabsContent>
+          <TabsContent value="notifications" className="mt-4"><NotificationComposer /></TabsContent>
+          <TabsContent value="quotas" className="mt-4"><CloudQuotaMonitor /></TabsContent>
+          <TabsContent value="videos" className="mt-4"><VideoRecipeManager /></TabsContent>
+          <TabsContent value="health" className="mt-4"><SystemHealth /></TabsContent>
+          <TabsContent value="content" className="mt-4"><ContentModeration /></TabsContent>
+          <TabsContent value="logs" className="mt-4"><ActivityLogs /></TabsContent>
+        </Tabs>
+      </main>
     </div>
   );
 };

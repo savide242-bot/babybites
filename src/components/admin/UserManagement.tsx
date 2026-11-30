@@ -379,59 +379,268 @@ const UserManagement = () => {
                 </Badge>
               )}
             </CardTitle>
-            <div className="flex items-center gap-2">
+            <div className="flex flex-wrap items-center gap-2 mt-2 sm:mt-0">
               <Button 
                 onClick={() => setAddMotherDialogOpen(true)} 
                 size="sm"
-                className="bg-[#1E5E3A] hover:bg-[#16482c] text-white shadow-sm font-medium"
+                className="bg-[#1E5E3A] hover:bg-[#16482c] text-white shadow-xs font-semibold text-xs h-9 px-3 rounded-xl flex items-center gap-1.5"
               >
-                <UserPlus className="h-4 w-4 mr-1.5" />
-                Add Mother (VIP Gift)
+                <UserPlus className="h-3.5 w-3.5" />
+                <span>Add Mother</span>
               </Button>
               <Button 
                 onClick={() => setBatchImportOpen(true)} 
                 size="sm"
                 variant="outline"
-                className="border-emerald-600/50 text-emerald-800 dark:text-emerald-300 hover:bg-emerald-50 dark:hover:bg-emerald-950 font-semibold gap-1.5 shadow-2xs"
+                className="border-emerald-600/50 text-emerald-800 dark:text-emerald-300 hover:bg-emerald-50 dark:hover:bg-emerald-950 font-semibold text-xs h-9 px-3 rounded-xl flex items-center gap-1.5 shadow-2xs"
               >
-                <Sparkles className="h-4 w-4 text-emerald-600" />
-                Batch Import Form Mothers (31)
+                <Sparkles className="h-3.5 w-3.5 text-emerald-600" />
+                <span>Batch Import (31)</span>
               </Button>
-              <Button variant="outline" size="sm" onClick={() => { setRefreshing(true); fetchUsers(); }} disabled={refreshing}>
-                <RefreshCw className={`h-4 w-4 mr-2 ${refreshing ? 'animate-spin' : ''}`} />Refresh
+              <Button 
+                variant="outline" 
+                size="sm" 
+                onClick={() => { setRefreshing(true); fetchUsers(); }} 
+                disabled={refreshing}
+                className="h-9 px-3 rounded-xl text-xs"
+              >
+                <RefreshCw className={`h-3.5 w-3.5 mr-1.5 ${refreshing ? 'animate-spin' : ''}`} />
+                <span>Refresh</span>
               </Button>
             </div>
           </div>
 
-          <div className="flex flex-col gap-3 mt-4 md:flex-row">
+          <div className="flex flex-col gap-2.5 mt-3 sm:flex-row">
             <div className="relative flex-1">
               <Search className="absolute left-3 top-1/2 -translate-y-1/2 h-4 w-4 text-muted-foreground" />
-              <Input placeholder="Search name, mother, baby..." value={searchTerm} onChange={(e) => setSearchTerm(e.target.value)} className="pl-9" />
+              <Input 
+                placeholder="Search name, mother, baby, email..." 
+                value={searchTerm} 
+                onChange={(e) => setSearchTerm(e.target.value)} 
+                className="pl-9 h-10 rounded-xl" 
+              />
             </div>
-            <Select value={statusFilter} onValueChange={setStatusFilter}>
-              <SelectTrigger className="w-full md:w-36"><Filter className="h-4 w-4 mr-2" /><SelectValue /></SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">All</SelectItem>
-                <SelectItem value="online">🟢 Online</SelectItem>
-                <SelectItem value="active">Active (24h)</SelectItem>
-                <SelectItem value="trial">🎁 7-Day VIP Trial</SelectItem>
-                <SelectItem value="inactive">Inactive</SelectItem>
-                <SelectItem value="banned">🚫 Banned</SelectItem>
-              </SelectContent>
-            </Select>
-            <Select value={pushFilter} onValueChange={setPushFilter}>
-              <SelectTrigger className="w-full md:w-36"><Bell className="h-4 w-4 mr-2" /><SelectValue /></SelectTrigger>
-              <SelectContent>
-                <SelectItem value="all">All</SelectItem>
-                <SelectItem value="enabled">With Push</SelectItem>
-                <SelectItem value="disabled">No Push</SelectItem>
-              </SelectContent>
-            </Select>
+            <div className="grid grid-cols-2 gap-2 sm:flex sm:w-auto">
+              <Select value={statusFilter} onValueChange={setStatusFilter}>
+                <SelectTrigger className="w-full sm:w-36 h-10 rounded-xl text-xs"><Filter className="h-3.5 w-3.5 mr-1.5" /><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All Status</SelectItem>
+                  <SelectItem value="online">🟢 Online</SelectItem>
+                  <SelectItem value="active">Active (24h)</SelectItem>
+                  <SelectItem value="trial">🎁 7-Day VIP</SelectItem>
+                  <SelectItem value="inactive">Inactive</SelectItem>
+                  <SelectItem value="banned">🚫 Banned</SelectItem>
+                </SelectContent>
+              </Select>
+              <Select value={pushFilter} onValueChange={setPushFilter}>
+                <SelectTrigger className="w-full sm:w-36 h-10 rounded-xl text-xs"><Bell className="h-3.5 w-3.5 mr-1.5" /><SelectValue /></SelectTrigger>
+                <SelectContent>
+                  <SelectItem value="all">All Push</SelectItem>
+                  <SelectItem value="enabled">With Push</SelectItem>
+                  <SelectItem value="disabled">No Push</SelectItem>
+                </SelectContent>
+              </Select>
+            </div>
           </div>
         </CardHeader>
 
         <CardContent>
-          <div className="rounded-md border overflow-x-auto">
+          {/* Mobile Responsive Cards View (< md) */}
+          <div className="block md:hidden space-y-3">
+            {paginatedUsers.length === 0 ? (
+              <div className="text-center py-12 text-muted-foreground bg-stone-50 dark:bg-stone-900 rounded-2xl border border-dashed border-stone-200 dark:border-stone-800 text-sm">
+                No users found
+              </div>
+            ) : (
+              paginatedUsers.map((user) => {
+                const lastActive = user.last_active ? new Date(user.last_active) : null;
+                const minutesSinceActive = lastActive ? Math.floor((Date.now() - lastActive.getTime()) / 60000) : null;
+                const isOnlineNow = minutesSinceActive !== null && minutesSinceActive < 5;
+                const isActive = minutesSinceActive !== null && minutesSinceActive < 60 * 24;
+                const babyAge = getBabyAge(user.baby_birth_date);
+
+                return (
+                  <div
+                    key={user.id}
+                    onClick={() => openUserDetail(user)}
+                    className={`rounded-2xl p-4 border transition-all cursor-pointer shadow-xs ${
+                      user.is_banned
+                        ? 'bg-rose-50/60 dark:bg-rose-950/20 border-rose-200 dark:border-rose-900'
+                        : 'bg-white dark:bg-stone-900 border-stone-200/80 dark:border-stone-800 hover:border-emerald-500/40'
+                    }`}
+                  >
+                    {/* Top Row: Badges & Dropdown */}
+                    <div className="flex items-center justify-between gap-2 mb-2.5">
+                      <div className="flex items-center gap-1.5 flex-wrap">
+                        {isOnlineNow ? (
+                          <Badge className="bg-green-500/10 text-green-600 border-green-500/20 text-[10px] font-bold">
+                            <span className="w-1.5 h-1.5 rounded-full bg-green-500 animate-pulse mr-1" />
+                            Online
+                          </Badge>
+                        ) : isActive ? (
+                          <Badge variant="outline" className="text-[10px] border-emerald-500/30 text-emerald-700 bg-emerald-50/50">
+                            Active (24h)
+                          </Badge>
+                        ) : lastActive ? (
+                          <Badge variant="secondary" className="text-[10px]">
+                            {formatDistanceToNow(lastActive, { addSuffix: true })}
+                          </Badge>
+                        ) : (
+                          <Badge variant="secondary" className="text-[10px] text-stone-400">
+                            Never Logged In
+                          </Badge>
+                        )}
+
+                        {(user.is_vip || user.subscription_plan === 'trial') && (
+                          <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[10px] font-semibold bg-amber-500/10 text-amber-700 dark:text-amber-300 border border-amber-500/20">
+                            🎁 7-Day VIP
+                          </span>
+                        )}
+                        {user.subscription_plan === 'annual' && (
+                          <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-500/10 text-[#1E5E3A] border border-emerald-500/20">
+                            🥑 Annual VIP
+                          </span>
+                        )}
+                        {user.is_banned && (
+                          <Badge variant="destructive" className="text-[10px]">
+                            🚫 Banned
+                          </Badge>
+                        )}
+                      </div>
+
+                      {/* Dropdown Menu */}
+                      <DropdownMenu>
+                        <DropdownMenuTrigger asChild>
+                          <Button
+                            variant="ghost"
+                            size="icon"
+                            className="h-8 w-8 rounded-full text-stone-400 hover:text-stone-700"
+                            onClick={(e) => e.stopPropagation()}
+                          >
+                            <MoreHorizontal className="h-4 w-4" />
+                          </Button>
+                        </DropdownMenuTrigger>
+                        <DropdownMenuContent align="end" className="w-48 rounded-xl text-xs" onClick={(e) => e.stopPropagation()}>
+                          <DropdownMenuItem onClick={() => openUserDetail(user)}>
+                            <Eye className="h-4 w-4 mr-2" /> View Details
+                          </DropdownMenuItem>
+                          <DropdownMenuItem onClick={() => handleToggleVerified(user)}>
+                            <CheckCircle2 className="h-4 w-4 mr-2 text-emerald-600" />
+                            {user.is_verified ? "Remove Verification" : "Verify as Mother"}
+                          </DropdownMenuItem>
+                          <DropdownMenuItem onClick={() => { setSelectedUser(user); setNotifyDialogOpen(true); }}>
+                            <Send className="h-4 w-4 mr-2" /> Send Notification
+                          </DropdownMenuItem>
+                          <DropdownMenuItem onClick={() => extendVIPTrial(user.id)}>
+                            <Gift className="h-4 w-4 mr-2 text-amber-600" /> Extend VIP (+7d)
+                          </DropdownMenuItem>
+                          <DropdownMenuSeparator />
+                          {user.is_banned ? (
+                            <DropdownMenuItem onClick={() => handleUnban(user.id)}>
+                              <UserX className="h-4 w-4 mr-2" /> Unban
+                            </DropdownMenuItem>
+                          ) : (
+                            <DropdownMenuItem onClick={() => { setSelectedUser(user); setBanDialogOpen(true); }} className="text-amber-600">
+                              <Ban className="h-4 w-4 mr-2" /> Ban
+                            </DropdownMenuItem>
+                          )}
+                          <DropdownMenuItem onClick={() => { setSelectedUser(user); setDeleteDialogOpen(true); }} className="text-red-600">
+                            <Trash2 className="h-4 w-4 mr-2" /> Delete Account
+                          </DropdownMenuItem>
+                        </DropdownMenuContent>
+                      </DropdownMenu>
+                    </div>
+
+                    {/* User Profile Info */}
+                    <div className="space-y-1 mb-3">
+                      <div className="flex items-center gap-2.5">
+                        <div className="w-9 h-9 rounded-full bg-[#E8F3ED] text-[#1E5E3A] font-bold flex items-center justify-center text-sm shrink-0 border border-emerald-600/20">
+                          {user.full_name?.charAt(0)?.toUpperCase() || 'M'}
+                        </div>
+                        <div className="min-w-0 flex-1">
+                          <h4 className="font-bold text-sm text-stone-900 dark:text-white flex items-center gap-1.5 truncate">
+                            {user.full_name}
+                            {user.is_verified && <CheckCircle2 className="h-3.5 w-3.5 text-emerald-600 fill-emerald-100 shrink-0" />}
+                            {user.isAdmin && <Shield className="h-3 w-3 text-purple-500 shrink-0" />}
+                          </h4>
+                          {user.email && (
+                            <p className="text-[11px] text-stone-500 font-mono truncate">
+                              ✉️ {user.email}
+                            </p>
+                          )}
+                        </div>
+                      </div>
+
+                      {/* Baby tag */}
+                      <div className="flex items-center gap-2 pt-1 flex-wrap">
+                        {user.baby_name && (
+                          <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-stone-100 dark:bg-stone-800 text-[11px] font-medium text-stone-700 dark:text-stone-300">
+                            👶 {user.baby_name} {babyAge ? `(${babyAge}m old)` : ''}
+                          </span>
+                        )}
+                        {user.mother_name && user.mother_name !== user.full_name && (
+                          <span className="text-[11px] text-stone-400 truncate">
+                            👩 Mom: {user.mother_name}
+                          </span>
+                        )}
+                      </div>
+                    </div>
+
+                    {/* Activity 3-stat Grid */}
+                    <div className="grid grid-cols-3 gap-1.5 p-2 rounded-xl bg-stone-50 dark:bg-stone-800/60 border border-stone-200/60 dark:border-stone-700/60 text-center mb-2.5">
+                      <div>
+                        <p className="text-[9px] text-stone-400 uppercase font-bold tracking-wider">Sessions</p>
+                        <p className="text-xs font-bold text-stone-800 dark:text-stone-200">
+                          {user.total_sessions || 0}
+                          <span className="text-[10px] font-normal text-stone-500 ml-0.5">
+                            ({user.total_active_minutes || 0}m)
+                          </span>
+                        </p>
+                      </div>
+                      <div>
+                        <p className="text-[9px] text-stone-400 uppercase font-bold tracking-wider">Recipes</p>
+                        <p className="text-xs font-bold text-stone-800 dark:text-stone-200">
+                          {user.recipeViewCount || 0}
+                          <span className="text-[10px] font-normal text-stone-500 ml-0.5">seen</span>
+                        </p>
+                      </div>
+                      <div>
+                        <p className="text-[9px] text-stone-400 uppercase font-bold tracking-wider">Cooked</p>
+                        <p className="text-xs font-bold text-emerald-700 dark:text-emerald-400">
+                          {user.preparedCount || 0}
+                          <span className="text-[10px] font-normal text-stone-500 ml-0.5">meals</span>
+                        </p>
+                      </div>
+                    </div>
+
+                    {/* Footer: Push & Details link */}
+                    <div className="flex items-center justify-between pt-1 border-t border-stone-100 dark:border-stone-800 text-[11px]">
+                      <div className="flex items-center gap-1.5 text-stone-500">
+                        {user.hasPush ? (
+                          <span className="text-emerald-600 font-semibold flex items-center gap-1">
+                            <Bell className="w-3 h-3" /> Push Active
+                          </span>
+                        ) : (
+                          <span className="text-stone-400 flex items-center gap-1">
+                            <BellOff className="w-3 h-3" /> No Push
+                          </span>
+                        )}
+                        <span>•</span>
+                        <span>Joined {new Date(user.created_at).toLocaleDateString('en-US', { month: 'short', day: 'numeric' })}</span>
+                      </div>
+
+                      <span className="text-[#1E5E3A] font-bold flex items-center gap-0.5">
+                        Details →
+                      </span>
+                    </div>
+                  </div>
+                );
+              })
+            )}
+          </div>
+
+          {/* Desktop Table (>= md) */}
+          <div className="hidden md:block rounded-xl border overflow-x-auto">
             <Table>
               <TableHeader>
                 <TableRow>
