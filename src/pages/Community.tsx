@@ -499,18 +499,36 @@ export const Community: React.FC = () => {
   const handleToggleFollow = (authorName: string) => {
     if (!authorName) return;
     setFollowedMoms((prev) => {
-      const isCurrentlyFollowing = !!prev[authorName];
+      const isCurrentlyFollowing = !prev[authorName];
       const nextState = !isCurrentlyFollowing;
       const updated = { ...prev, [authorName]: nextState };
 
       // Update follower count immediately!
       setAuthorFollowers((prevCounts) => {
-        const currentCount = prevCounts[authorName] ?? 18;
+        const defaultCount = authorName.toLowerCase().includes("emily") ? 524 : (INITIAL_AUTHOR_FOLLOWERS[authorName] ?? 18);
+        const currentCount = prevCounts[authorName] ?? defaultCount;
         const newCount = nextState ? currentCount + 1 : Math.max(0, currentCount - 1);
         const updatedCounts = { ...prevCounts, [authorName]: newCount };
         try {
           localStorage.setItem(FOLLOWERS_COUNT_STORAGE_KEY, JSON.stringify(updatedCounts));
         } catch {}
+
+        // Keep profile modal in sync live if it's currently open for this author
+        setProfileModalState((modalPrev) => {
+          if (!modalPrev.open || !modalPrev.profile) return modalPrev;
+          const isTarget = modalPrev.profile.name === authorName ||
+                           (authorName.toLowerCase().includes("emily") && modalPrev.profile.name.toLowerCase().includes("emily"));
+          if (!isTarget) return modalPrev;
+          return {
+            ...modalPrev,
+            profile: {
+              ...modalPrev.profile,
+              isFollowing: nextState,
+              followersCount: newCount,
+            },
+          };
+        });
+
         return updatedCounts;
       });
 
@@ -631,7 +649,11 @@ export const Community: React.FC = () => {
 
   const handleOpenMotherProfile = (authorName: string, isCurrentUser = false) => {
     const isSelf = isCurrentUser || authorName === currentUserName || authorName === "You" || authorName === "You (Mom)" || authorName === "Loving Mom";
-    const userPosts = posts.filter((p) => p.author_name === authorName);
+    const userPosts = posts.filter((p) => 
+      isSelf 
+        ? (p.user_id === currentUserId || p.author_name === currentUserName || p.author_name === "You" || p.author_name === "You (Mom)") 
+        : (p.author_name === authorName)
+    );
     const isEmily = authorName.toLowerCase().includes("emily") || authorName.toLowerCase().includes("harter");
     const isAuthorAdmin = (isSelf && isAdminUser) || authorName.toLowerCase().includes("admin") || isEmily;
     let userPinnedBadges = isAuthorAdmin 
@@ -645,8 +667,8 @@ export const Community: React.FC = () => {
       } catch {}
     }
 
-    // Strict rule: Emily Harter (Mom of Sophie) has 500 followers. Every other mother starts with 0 followers!
-    const followers = isEmily ? 500 : 0;
+    // Synchronize follower count with authorFollowers:
+    const followers = authorFollowers[authorName] ?? (isEmily ? 524 : (INITIAL_AUTHOR_FOLLOWERS[authorName] ?? 0));
     const following = isEmily ? 12 : (isSelf ? Object.keys(followedMoms).length : 0);
 
     let storedBio = "";
@@ -656,10 +678,12 @@ export const Community: React.FC = () => {
       } catch {}
     }
 
+    const cleanBaby = (currentUserBaby || "").replace(/^mom\s+of\s+/i, "").trim() || "Baby";
+
     const profileData: MotherProfileData = {
       id: isSelf ? currentUserId : (isEmily ? "emily-harter" : authorName.toLowerCase().replace(/\s+/g, "-")),
       name: isSelf ? currentUserName : (isEmily ? "Emily Harter" : authorName),
-      babyName: isSelf ? currentUserBaby : (isEmily ? "Sophie" : "Baby"),
+      babyName: isSelf ? cleanBaby : (isEmily ? "Sophie" : "Baby"),
       babyAge: isSelf ? "" : (isEmily ? "10 months" : "8 months"),
       avatar: isSelf
         ? currentUserAvatar
@@ -672,9 +696,13 @@ export const Community: React.FC = () => {
       posts: userPosts.map(p => ({
         id: p.id,
         title: p.title,
+        content: p.content,
         mediaUrl: (p.image_urls && p.image_urls[0]) || p.video_url || "",
+        mediaUrls: p.image_urls || [],
         mediaType: p.media_type,
         likesCount: p.likes_count,
+        commentsCount: p.comments_count,
+        createdAt: p.created_at,
       })),
       isVerifiedMother: true,
       pinnedBadges: userPinnedBadges,
