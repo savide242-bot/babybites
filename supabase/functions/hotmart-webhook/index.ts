@@ -255,6 +255,29 @@ Deno.serve(async (req) => {
       );
     }
 
+    // 6.5. Strict Verification: ONLY GRANT ACCESS IF PAYMENT IS ACTUALLY APPROVED / COMPLETE
+    // Hotmart sends events like CART_ABANDONMENT, PURCHASE_BILLET_PRINTED, etc. when NO money was paid!
+    const isApprovedPurchase =
+      event === "PURCHASE_APPROVED" ||
+      event === "PURCHASE_COMPLETE" ||
+      event === "APPROVED" ||
+      event === "COMPLETE" ||
+      purchaseStatus === "APPROVED" ||
+      purchaseStatus === "COMPLETE";
+
+    if (!isApprovedPurchase) {
+      console.log(`ℹ️ Hotmart non-approved event received (ignored, NO access granted): event="${event}", status="${purchaseStatus}", email="${cleanEmail}"`);
+      return new Response(
+        JSON.stringify({
+          success: true,
+          message: `Notification acknowledged, but access NOT granted because payment is not approved (event: ${event || "N/A"}, status: ${purchaseStatus || "N/A"})`,
+          email: cleanEmail,
+          granted: false,
+        }),
+        { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } }
+      );
+    }
+
     // 7. Active Purchase / Renewal Event: Determine Plan ($49.99 Annual vs $5.00 Monthly)
     const planInfo = detectPlanDetails(body);
     const now = new Date();
