@@ -6,6 +6,9 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { StoryItem } from "./CommunityStories";
+import { supabase } from "@/integrations/supabase/client";
+import { uploadCommunityMedia } from "@/services/communityService";
+import { compressImageToWebP } from "@/utils/imageCompressor";
 
 interface CreateStoryModalProps {
   isOpen: boolean;
@@ -13,6 +16,7 @@ interface CreateStoryModalProps {
   onStoryCreated: (newStory: StoryItem) => void;
   currentUserAvatar?: string;
   currentUserName?: string;
+  currentUserBaby?: string;
 }
 
 export const CreateStoryModal: React.FC<CreateStoryModalProps> = ({
@@ -21,59 +25,120 @@ export const CreateStoryModal: React.FC<CreateStoryModalProps> = ({
   onStoryCreated,
   currentUserAvatar = "",
   currentUserName = "Loving Mom",
+  currentUserBaby = "Baby",
 }) => {
   // Step 1 = Gallery Selector, Step 2 = Story Editor
   const [step, setStep] = useState<"gallery" | "editor">("gallery");
   const [selectedMediaUrl, setSelectedMediaUrl] = useState<string | null>(null);
+  const [selectedFile, setSelectedFile] = useState<File | Blob | null>(null);
   const [selectedMediaType, setSelectedMediaType] = useState<"image" | "video">("image");
   const [caption, setCaption] = useState("");
+  const [isSubmitting, setIsSubmitting] = useState(false);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
   const cameraInputRef = useRef<HTMLInputElement>(null);
 
-  const handleDeviceUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
+  const handleDeviceUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
     if (!file) return;
 
     const isVid = file.type.startsWith("video/");
     setSelectedMediaType(isVid ? "video" : "image");
 
-    const reader = new FileReader();
-    reader.onload = (event) => {
-      setSelectedMediaUrl(event.target?.result as string);
-      setStep("editor");
-    };
-    reader.readAsDataURL(file);
+    if (isVid) {
+      setSelectedFile(file);
+      const reader = new FileReader();
+      reader.onload = (event) => {
+        setSelectedMediaUrl(event.target?.result as string);
+        setStep("editor");
+      };
+      reader.readAsDataURL(file);
+    } else {
+      try {
+        const compressed = await compressImageToWebP(file);
+        setSelectedFile(compressed.file);
+        setSelectedMediaUrl(compressed.dataUrl);
+        setStep("editor");
+      } catch {
+        setSelectedFile(file);
+        const reader = new FileReader();
+        reader.onload = (event) => {
+          setSelectedMediaUrl(event.target?.result as string);
+          setStep("editor");
+        };
+        reader.readAsDataURL(file);
+      }
+    }
+    if (e.target) e.target.value = "";
   };
 
-  const handlePublishStory = () => {
-    if (!selectedMediaUrl) {
+  const handlePublishStory = async () => {
+    if (!selectedMediaUrl || !selectedFile) {
       toast.error("Please select a photo or video for your story.");
       return;
     }
 
-    const newStory: StoryItem = {
-      id: "story-" + Date.now(),
-      author_name: currentUserName,
-      baby_name: "Baby",
-      baby_age: "8m",
-      avatar: currentUserAvatar,
-      story_image: selectedMediaUrl,
-      media_type: selectedMediaType,
-      caption: caption || "Baby moment today! 🥑",
-      time_ago: "Just now",
-    };
+    setIsSubmitting(true);
+    try {
+      const { data: { session } } = await supabase.auth.getSession();
+      const userId = session?.user?.id;
+      if (!userId) {
+        toast.error("Please sign in to share a story.");
+        return;
+      }
 
-    onStoryCreated(newStory);
-    toast.success("Story shared with the community! ✨");
-    setSelectedMediaUrl(null);
-    setCaption("");
-    setStep("gallery");
-    onClose();
+      const publicUrl = await uploadCommunityMedia(selectedFile, userId, "stories");
+      const cleanBaby = (currentUserBaby || "Baby").replace(/^mom\s+of\s+/i, "").trim() || "Baby";
+
+      const { data: inserted, error } = await supabase
+        .from("community_stories")
+        .insert({
+          user_id: userId,
+          author_name: currentUserName || "Loving Mom",
+          author_avatar: (currentUserAvatar && !currentUserAvatar.includes("unsplash.com")) ? currentUserAvatar : "",
+          baby_name: cleanBaby,
+          baby_age: "",
+          media_url: publicUrl,
+          media_type: selectedMediaType,
+          caption: caption.trim() || "Baby moment today! 🥑",
+        })
+        .select()
+        .single();
+
+      if (error || !inserted) {
+        throw new Error(error?.message || "Failed to save story.");
+      }
+
+      const newStory: StoryItem = {
+        id: inserted.id,
+        author_name: inserted.author_name || currentUserName,
+        baby_name: inserted.baby_name || cleanBaby,
+        baby_age: inserted.baby_age || "",
+        avatar: inserted.author_avatar || currentUserAvatar || "",
+        story_image: inserted.media_url,
+        media_type: (inserted.media_type as "image" | "video") || selectedMediaType,
+        caption: inserted.caption || "Baby moment today! 🥑",
+        time_ago: "Just now",
+      };
+
+      onStoryCreated(newStory);
+      toast.success("Story shared with all mothers! ✨");
+      setSelectedMediaUrl(null);
+      setSelectedFile(null);
+      setCaption("");
+      setStep("gallery");
+      onClose();
+    } catch (err: any) {
+      console.error("Story upload error:", err);
+      toast.error(err?.message || "Could not share story. Please try again.");
+    } finally {
+      setIsSubmitting(false);
+    }
   };
 
   const handleClose = () => {
     setSelectedMediaUrl(null);
+    setSelectedFile(null);
     setCaption("");
     setStep("gallery");
     onClose();
@@ -209,9 +274,10 @@ export const CreateStoryModal: React.FC<CreateStoryModalProps> = ({
 
                 <Button
                   onClick={handlePublishStory}
-                  className="rounded-full bg-gradient-to-r from-[#1E5E3A] to-[#2e7d32] text-white font-bold text-xs px-6 h-10 shadow-lg flex items-center gap-1.5"
+                  disabled={isSubmitting}
+                  className="rounded-full bg-gradient-to-r from-[#1E5E3A] to-[#2e7d32] text-white font-bold text-xs px-6 h-10 shadow-lg flex items-center gap-1.5 disabled:opacity-60"
                 >
-                  <span>Share Story</span>
+                  <span>{isSubmitting ? "Sharing..." : "Share Story"}</span>
                   <ArrowRight className="w-4 h-4" />
                 </Button>
               </div>

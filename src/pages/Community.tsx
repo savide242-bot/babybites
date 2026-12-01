@@ -20,9 +20,7 @@ import ReportPostModal from "@/components/community/ReportPostModal";
 import PostCarousel from "@/components/community/PostCarousel";
 import { 
   getDeletedPostIds, 
-  deletePostGlobally, 
-  COMMUNITY_LOCAL_POSTS_KEY,
-  getAllIndexedDBPosts 
+  deletePostGlobally 
 } from "@/services/communityService";
 
 export interface Post {
@@ -153,6 +151,7 @@ export const Community: React.FC = () => {
 
   // Story Creation Modal (Image 1 & 2)
   const [isStoryModalOpen, setIsStoryModalOpen] = useState(false);
+  const [customStories, setCustomStories] = useState<StoryItem[]>([]);
 
   // Report Modal (Requirement 2)
   const [isReportOpen, setIsReportOpen] = useState(false);
@@ -212,12 +211,21 @@ export const Community: React.FC = () => {
 
   // Initialize Auth & Feed
   useEffect(() => {
+    let resolvedUser = {
+      id: currentUserId,
+      name: currentUserName,
+      baby: currentUserBaby,
+      avatar: currentUserAvatar,
+    };
+
     const initAuth = async () => {
       try {
         const { data: { session } } = await supabase.auth.getSession();
         const email = session?.user?.email?.toLowerCase() || "";
+        const uid = session?.user?.id || "guest";
         setCurrentUserEmail(email);
-        setCurrentUserId(session?.user?.id || "guest");
+        setCurrentUserId(uid);
+        resolvedUser.id = uid;
         const adminCheck = ADMIN_EMAILS.includes(email);
         setIsAdminUser(adminCheck);
 
@@ -226,27 +234,44 @@ export const Community: React.FC = () => {
             .from("profiles")
             .select("mother_name, baby_name, full_name, avatar_url")
             .eq("id", session.user.id)
-            .single();
+            .maybeSingle();
 
           if (profile?.mother_name || profile?.full_name) {
-            setCurrentUserName(profile.mother_name || profile.full_name);
+            const nameVal = profile.mother_name || profile.full_name;
+            setCurrentUserName(nameVal);
+            resolvedUser.name = nameVal;
           }
           if (profile?.baby_name) {
-            setCurrentUserBaby(`Mom of ${profile.baby_name}`);
+            const babyVal = `Mom of ${profile.baby_name}`;
+            setCurrentUserBaby(babyVal);
+            resolvedUser.baby = babyVal;
           }
           if (profile?.avatar_url && !profile.avatar_url.includes("unsplash.com")) {
             setCurrentUserAvatar(profile.avatar_url);
+            resolvedUser.avatar = profile.avatar_url;
           }
         }
 
-        // Fetch Supabase posts
-        await fetchSupabasePosts();
+        // Fetch Supabase posts with resolved user info
+        await fetchSupabasePosts(resolvedUser);
       } catch (err) {
         console.error("Auth init error:", err);
         setIsLoadingFeed(false);
       }
     };
     initAuth();
+
+    // Real-time subscription so new posts created by any mother appear for all users
+    const channel = supabase
+      .channel("community_forum_posts_sync")
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "forum_posts" },
+        () => {
+          fetchSupabasePosts(resolvedUser);
+        }
+      )
+      .subscribe();
 
     // Listen to real-time global deletion events
     const onPostDeleted = (e: any) => {
@@ -256,7 +281,10 @@ export const Community: React.FC = () => {
       }
     };
     window.addEventListener("babygram:post_deleted", onPostDeleted);
-    return () => window.removeEventListener("babygram:post_deleted", onPostDeleted);
+    return () => {
+      window.removeEventListener("babygram:post_deleted", onPostDeleted);
+      supabase.removeChannel(channel);
+    };
   }, []);
 
   useEffect(() => {
@@ -275,7 +303,12 @@ export const Community: React.FC = () => {
     }
   }, [followedMoms]);
 
-  const fetchSupabasePosts = async () => {
+  const fetchSupabasePosts = async (userOverride?: { id: string; name: string; baby: string; avatar: string }) => {
+    const activeUserId = userOverride?.id || currentUserId;
+    const activeUserName = userOverride?.name || currentUserName;
+    const activeUserBaby = userOverride?.baby || currentUserBaby;
+    const activeUserAvatar = userOverride?.avatar || currentUserAvatar;
+
     setIsLoadingFeed(true);
     try {
       const deletedIds = getDeletedPostIds();
@@ -285,22 +318,10 @@ export const Community: React.FC = () => {
         .select("*")
         .neq("title", "__SYSTEM_RECIPE_OVERRIDES__")
         .order("created_at", { ascending: false })
-        .limit(40);
+        .limit(60);
 
-      // Locally saved posts (from localStorage and IndexedDB)
-      let localPosts: Post[] = [];
-      try {
-        const saved = localStorage.getItem(COMMUNITY_LOCAL_POSTS_KEY);
-        if (saved) localPosts = JSON.parse(saved);
-      } catch (e) {
-        console.error(e);
-      }
-
-      let indexedDBPosts: Post[] = [];
-      try {
-        indexedDBPosts = await getAllIndexedDBPosts();
-      } catch (e) {
-        console.error("IndexedDB read error:", e);
+      if (error) {
+        console.error("Error fetching forum_posts:", error);
       }
 
       // Fetch author profiles for all post user_ids
@@ -325,12 +346,12 @@ export const Community: React.FC = () => {
       // Fetch user's liked posts to accurately display liked status
       const userLikesSet = new Set<string>();
       const postIds = (!error && data) ? data.map((p: any) => p.id) : [];
-      if (currentUserId && currentUserId !== "guest" && postIds.length > 0) {
+      if (activeUserId && activeUserId !== "guest" && postIds.length > 0) {
         try {
           const { data: likesData } = await supabase
             .from("post_likes")
             .select("post_id")
-            .eq("user_id", currentUserId)
+            .eq("user_id", activeUserId)
             .in("post_id", postIds);
           if (likesData) {
             likesData.forEach((l: any) => userLikesSet.add(l.post_id));
@@ -353,7 +374,7 @@ export const Community: React.FC = () => {
             const grouped: Record<string, CommentItem[]> = {};
             dbComments.forEach((c: any) => {
               const prof = profilesMap[c.user_id];
-              const authorName = prof?.mother_name || prof?.full_name || (c.user_id === currentUserId ? currentUserName : "Community Mom");
+              const authorName = prof?.mother_name || prof?.full_name || (c.user_id === activeUserId ? activeUserName : "Community Mom");
               const authorBaby = prof?.baby_name ? `Mom of ${prof.baby_name}` : undefined;
               if (!grouped[c.post_id]) grouped[c.post_id] = [];
               grouped[c.post_id].push({
@@ -374,18 +395,18 @@ export const Community: React.FC = () => {
       }
 
       const mappedSupabase: Post[] = (!error && data) ? data.map((p: any) => {
-        const isMine = (currentUserId && currentUserId !== "guest" && p.user_id === currentUserId) || p.author_name === currentUserName;
+        const isMine = Boolean(activeUserId && activeUserId !== "guest" && p.user_id === activeUserId);
         const prof = profilesMap[p.user_id];
-        
-        let authorName = isMine 
-          ? currentUserName 
-          : (prof?.mother_name || prof?.full_name || p.author_name || "Loving Mom");
-        let authorBaby = isMine 
-          ? currentUserBaby 
-          : (prof?.baby_name ? `Mom of ${prof.baby_name}` : (p.author_baby || "Mom of Baby"));
-        let authorAvatar = isMine 
-          ? currentUserAvatar 
-          : (prof?.avatar_url || p.author_avatar || "");
+
+        let authorName = isMine
+          ? (prof?.mother_name || prof?.full_name || activeUserName)
+          : (prof?.mother_name || prof?.full_name || "Loving Mom");
+        let authorBaby = isMine
+          ? (prof?.baby_name ? `Mom of ${prof.baby_name}` : activeUserBaby)
+          : (prof?.baby_name ? `Mom of ${prof.baby_name}` : "Mom of Baby");
+        let authorAvatar = isMine
+          ? (prof?.avatar_url || activeUserAvatar)
+          : (prof?.avatar_url || "");
 
         // Purge any internet unsplash urls
         if (authorAvatar.includes("unsplash.com")) authorAvatar = "";
@@ -395,7 +416,7 @@ export const Community: React.FC = () => {
           user_id: p.user_id,
           title: p.title,
           content: p.content,
-          image_urls: p.image_urls || (p.video_url ? [p.video_url] : null),
+          image_urls: p.image_urls || (p.video_url ? [p.video_url] : []),
           media_type: p.media_type || (p.video_url ? "video" : "image"),
           video_url: p.video_url,
           video_thumbnail: p.video_thumbnail,
@@ -410,20 +431,11 @@ export const Community: React.FC = () => {
         };
       }) : [];
 
-      // Priority order: mappedSupabase first, then local and IndexedDB posts so author details saved on device take precedence
-      const initialPool = [
-        ...mappedSupabase,
-        ...localPosts,
-        ...indexedDBPosts,
-      ];
-
-      // Filter out deleted posts and clean any unsplash avatar
-      const deduplicated = Array.from(new Map(initialPool.map((p) => [p.id, p])).values())
+      const deduplicated = Array.from(new Map(mappedSupabase.map((p) => [p.id, p])).values())
         .filter((p) => !deletedIds.includes(p.id))
         .map((p) => ({
           ...p,
           author_avatar: (p.author_avatar && !p.author_avatar.includes("unsplash.com")) ? p.author_avatar : "",
-          author_name: (p.user_id === currentUserId || p.author_name === "Community Mom") ? currentUserName : p.author_name,
         }));
 
       setPosts(deduplicated);
@@ -773,6 +785,7 @@ export const Community: React.FC = () => {
       {/* 2. Instagram Stories Bar (Requirement 4: Unviewed first, viewed last with gray ring) */}
       <CommunityStories
         onAddStoryClick={() => setIsStoryModalOpen(true)}
+        customStories={customStories}
         followedMoms={followedMoms}
         isAdminUser={isAdminUser}
         onAuthorClick={(name) => handleOpenMotherProfile(name)}
@@ -1273,10 +1286,11 @@ export const Community: React.FC = () => {
         isOpen={isStoryModalOpen}
         onClose={() => setIsStoryModalOpen(false)}
         onStoryCreated={(newStory) => {
-          toast.success("Story posted! 🌟");
+          setCustomStories((prev) => [newStory, ...prev]);
         }}
         currentUserAvatar={currentUserAvatar}
         currentUserName={currentUserName}
+        currentUserBaby={currentUserBaby}
       />
 
       {/* Requirement 5: Create Post Modal (Instagram 2-step flow: Image 3 & Image 4) */}
@@ -1285,7 +1299,10 @@ export const Community: React.FC = () => {
         initialMode={initialPostMode}
         onClose={() => setIsNewPostOpen(false)}
         onPostCreated={(newPost) => {
-          setPosts((prev) => [newPost, ...prev]);
+          setPosts((prev) => {
+            if (prev.some((p) => p.id === newPost.id)) return prev;
+            return [newPost, ...prev];
+          });
         }}
         currentUser={{
           id: currentUserId,

@@ -2,6 +2,7 @@ import React, { useState, useEffect } from "react";
 import { Plus, X, Heart, Sparkles, ChevronRight, ChevronLeft, Film } from "lucide-react";
 import { Dialog, DialogContent } from "@/components/ui/dialog";
 import { getViewedStoryIds, markStoryAsViewed } from "@/services/communityService";
+import { supabase } from "@/integrations/supabase/client";
 
 export interface StoryItem {
   id: string;
@@ -34,45 +35,54 @@ export const CommunityStories: React.FC<CommunityStoriesProps> = ({
   isAdminUser = false,
   onAuthorClick,
 }) => {
-  const [allStories, setAllStories] = useState<StoryItem[]>(() => {
-    try {
-      const saved = localStorage.getItem(STORIES_STORAGE_KEY);
-      if (saved) {
-        const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed)) {
-          // Filter out any mock/fictitious stories
-          const realStories = parsed.filter(
-            (s: any) =>
-              !s.id.startsWith("story-emily-") &&
-              !s.id.startsWith("story-jessica-") &&
-              !s.id.startsWith("story-maria-") &&
-              !s.id.startsWith("story-sarah-") &&
-              !s.id.startsWith("sample-")
-          );
-          localStorage.setItem(STORIES_STORAGE_KEY, JSON.stringify(realStories));
-          return realStories;
-        }
-      }
-      return [];
-    } catch {
-      return [];
-    }
-  });
+  const [allStories, setAllStories] = useState<StoryItem[]>([]);
 
   const [viewedStoryIds, setViewedStoryIds] = useState<string[]>(() => getViewedStoryIds());
   const [activeStoryIdx, setActiveStoryIdx] = useState<number | null>(null);
   const [progress, setProgress] = useState(0);
 
-  // Sync custom stories if published
+  // Fetch live active stories from Supabase community_stories for all users
+  useEffect(() => {
+    const fetchActiveStories = async () => {
+      try {
+        const { data, error } = await supabase
+          .from("community_stories")
+          .select("*")
+          .gt("expires_at", new Date().toISOString())
+          .order("created_at", { ascending: false })
+          .limit(30);
+
+        if (!error && data) {
+          const mapped: StoryItem[] = data.map((s: any) => {
+            const diffMin = Math.max(1, Math.floor((Date.now() - new Date(s.created_at).getTime()) / 60000));
+            const timeAgo = diffMin < 60 ? `${diffMin}m ago` : `${Math.floor(diffMin / 60)}h ago`;
+            return {
+              id: s.id,
+              author_name: s.author_name || "Loving Mom",
+              baby_name: s.baby_name || "Baby",
+              baby_age: s.baby_age || "",
+              avatar: (s.author_avatar && !s.author_avatar.includes("unsplash.com")) ? s.author_avatar : "",
+              story_image: s.media_url,
+              media_type: (s.media_type as "image" | "video") || "image",
+              caption: s.caption || "",
+              time_ago: timeAgo,
+            };
+          });
+          setAllStories(mapped);
+        }
+      } catch (err) {
+        console.warn("Could not fetch community stories:", err);
+      }
+    };
+
+    fetchActiveStories();
+  }, []);
+
+  // Merge newly created stories immediately at the front
   useEffect(() => {
     if (customStories.length > 0) {
       setAllStories((prev) => {
         const merged = [...customStories, ...prev.filter((p) => !customStories.some((c) => c.id === p.id))];
-        try {
-          localStorage.setItem(STORIES_STORAGE_KEY, JSON.stringify(merged));
-        } catch (e) {
-          console.error(e);
-        }
         return merged;
       });
     }
@@ -180,14 +190,20 @@ export const CommunityStories: React.FC<CommunityStoriesProps> = ({
                       : "p-[2.5px] bg-gradient-to-tr from-[#F59E0B] via-[#E1306C] to-[#833AB4] shadow-xs"
                   }`}
                 >
-                  <div className="w-full h-full rounded-full bg-white dark:bg-stone-900 p-0.5">
-                    <img
-                      src={story.avatar}
-                      alt={story.author_name}
-                      className={`w-full h-full rounded-full object-cover ${
-                        isViewed ? "grayscale-[15%]" : ""
-                      }`}
-                    />
+                  <div className="w-full h-full rounded-full bg-white dark:bg-stone-900 p-0.5 overflow-hidden">
+                    {story.avatar ? (
+                      <img
+                        src={story.avatar}
+                        alt={story.author_name}
+                        className={`w-full h-full rounded-full object-cover ${
+                          isViewed ? "grayscale-[15%]" : ""
+                        }`}
+                      />
+                    ) : (
+                      <div className="w-full h-full rounded-full bg-gradient-to-tr from-[#1E5E3A] to-[#34A853] text-white font-bold text-sm flex items-center justify-center">
+                        {(story.author_name || "M").slice(0, 2).toUpperCase()}
+                      </div>
+                    )}
                   </div>
                   {story.media_type === "video" && (
                     <div className="absolute bottom-0 right-0 w-4 h-4 rounded-full bg-[#1E5E3A] text-white flex items-center justify-center text-[8px] border border-white">
@@ -243,11 +259,17 @@ export const CommunityStories: React.FC<CommunityStoriesProps> = ({
                     onAuthorClick?.(currentStory.author_name);
                   }}
                 >
-                  <img
-                    src={currentStory.avatar}
-                    alt={currentStory.author_name}
-                    className="w-8 h-8 rounded-full border border-white/50 object-cover"
-                  />
+                  {currentStory.avatar ? (
+                    <img
+                      src={currentStory.avatar}
+                      alt={currentStory.author_name}
+                      className="w-8 h-8 rounded-full border border-white/50 object-cover"
+                    />
+                  ) : (
+                    <div className="w-8 h-8 rounded-full border border-white/50 bg-[#1E5E3A] text-white text-xs font-bold flex items-center justify-center">
+                      {(currentStory.author_name || "M").slice(0, 2).toUpperCase()}
+                    </div>
+                  )}
                   <div>
                     <p className="text-xs font-bold leading-tight drop-shadow-md">
                       {currentStory.author_name}

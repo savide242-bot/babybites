@@ -9,7 +9,7 @@ import {
 } from "lucide-react";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
-import { COMMUNITY_LOCAL_POSTS_KEY, savePostToIndexedDB } from "@/services/communityService";
+import { uploadCommunityMedia } from "@/services/communityService";
 import { compressImageToWebP } from "@/utils/imageCompressor";
 
 interface CreatePostModalProps {
@@ -197,54 +197,24 @@ export const CreatePostModal: React.FC<CreatePostModalProps> = ({
     setIsSubmitting(true);
     try {
       const { data: { session } } = await supabase.auth.getSession();
-      
-      const newPostId = "post-" + Date.now();
-      const finalTitle = trimmedCaption.slice(0, 50) || mediaItems[0]?.name || "BabyBites Post";
-      const uploadedImageUrls: string[] = [];
+      const userId = session?.user?.id;
+      if (!userId) {
+        toast.error("Please sign in to share a post with the community.");
+        return;
+      }
 
-      // 1. Upload each media item in exact selection sequence
+      const finalTitle = trimmedCaption.slice(0, 60) || mediaItems[0]?.name || "BabyBites Post";
+      const uploadedUrls: string[] = [];
+
+      // 1. Upload each selected media item (image or video) in exact selection sequence
       for (let i = 0; i < mediaItems.length; i++) {
         const item = mediaItems[i];
-        let finalUrl = item.url;
-
-        if (item.compressedFile && item.type === "image") {
-          try {
-            const fileName = `post-${Date.now()}-seq${i + 1}.webp`;
-            const filePath = `posts/${fileName}`;
-
-            let uploadRes = await supabase.storage
-              .from("community_media")
-              .upload(filePath, item.compressedFile, {
-                contentType: "image/webp",
-                cacheControl: "3600",
-                upsert: true,
-              });
-
-            if (uploadRes.error) {
-              uploadRes = await supabase.storage
-                .from("avatars")
-                .upload(filePath, item.compressedFile, {
-                  contentType: "image/webp",
-                  cacheControl: "3600",
-                  upsert: true,
-                });
-            }
-
-            if (!uploadRes.error && uploadRes.data?.path) {
-              const bucketName = uploadRes.data.fullPath ? uploadRes.data.fullPath.split("/")[0] : "community_media";
-              const { data: urlData } = supabase.storage
-                .from(bucketName)
-                .getPublicUrl(uploadRes.data.path);
-              if (urlData?.publicUrl) {
-                finalUrl = urlData.publicUrl;
-              }
-            }
-          } catch (uploadErr) {
-            console.warn("Storage upload notice:", uploadErr);
-          }
+        const fileToUpload = item.compressedFile || item.file;
+        if (!fileToUpload) {
+          throw new Error(`Missing file data for item #${i + 1}`);
         }
-
-        uploadedImageUrls.push(finalUrl);
+        const publicUrl = await uploadCommunityMedia(fileToUpload, userId, "posts", i + 1);
+        uploadedUrls.push(publicUrl);
       }
 
       // Add selected topic prefix if text question
@@ -252,80 +222,64 @@ export const CreatePostModal: React.FC<CreatePostModalProps> = ({
       if (selectedTopic && !fullContent.includes(selectedTopic)) {
         fullContent = `${selectedTopic}\n\n${fullContent}`;
       }
-      
-      const hasMedia = uploadedImageUrls.length > 0;
+
+      const hasMedia = uploadedUrls.length > 0;
       const primaryMediaType = mediaItems[0]?.type || "image";
+      const finalContent = fullContent || "Sharing our latest weaning milestone with the community! ✨";
+
+      // 2. Persist permanently in Supabase forum_posts so ALL mothers see it everywhere
+      const postInsertPayload = {
+        user_id: userId,
+        title: finalTitle,
+        content: finalContent,
+        image_urls: primaryMediaType === "video" ? [] : uploadedUrls,
+        media_type: hasMedia ? primaryMediaType : "image",
+        video_url: primaryMediaType === "video" && uploadedUrls[0] ? uploadedUrls[0] : null,
+        status: "published",
+        likes_count: 0,
+        comments_count: 0,
+      };
+
+      const { data: insertedPost, error: insertError } = await supabase
+        .from("forum_posts")
+        .insert(postInsertPayload)
+        .select()
+        .single();
+
+      if (insertError || !insertedPost) {
+        console.error("Supabase forum_posts insert failed:", insertError);
+        throw new Error(insertError?.message || "Could not save post to community database.");
+      }
 
       const newPostObj = {
-        id: newPostId,
-        user_id: session?.user?.id || currentUser.id,
+        id: insertedPost.id,
+        user_id: insertedPost.user_id,
         author_name: currentUser.name || "Loving Mom",
         author_baby: currentUser.baby || "Mom of Baby",
         author_avatar: (currentUser.avatar && !currentUser.avatar.includes("unsplash.com")) ? currentUser.avatar : "",
-        title: finalTitle,
-        content: fullContent || "Sharing our latest weaning milestone with the community! ✨",
-        media_type: hasMedia ? primaryMediaType : undefined,
-        media_url: hasMedia ? uploadedImageUrls[0] : undefined,
-        image_urls: uploadedImageUrls,
-        video_url: primaryMediaType === "video" ? uploadedImageUrls[0] : undefined,
-        likes_count: 0,
-        comments_count: 0,
-        created_at: new Date().toISOString(),
+        title: insertedPost.title,
+        content: insertedPost.content,
+        media_type: insertedPost.media_type,
+        media_url: hasMedia ? uploadedUrls[0] : undefined,
+        image_urls: insertedPost.image_urls || [],
+        video_url: insertedPost.video_url || undefined,
+        likes_count: insertedPost.likes_count || 0,
+        comments_count: insertedPost.comments_count || 0,
+        created_at: insertedPost.created_at,
       };
-
-      // 2. Save in Supabase forum_posts
-      try {
-        const postInsertPayload: any = {
-          title: finalTitle,
-          content: newPostObj.content,
-          image_urls: newPostObj.image_urls,
-          likes_count: 0,
-          comments_count: 0,
-        };
-        if (session?.user?.id) {
-          postInsertPayload.user_id = session.user.id;
-        }
-
-        const { data: insertedPost } = await supabase
-          .from("forum_posts")
-          .insert(postInsertPayload)
-          .select()
-          .maybeSingle();
-
-        if (insertedPost?.id) {
-          newPostObj.id = insertedPost.id;
-        }
-      } catch (dbErr) {
-        console.warn("Supabase insert notice:", dbErr);
-      }
-
-      // 3. Persist in IndexedDB (Unlimited quota, permanent)
-      await savePostToIndexedDB(newPostObj);
-
-      // 4. Persist in localStorage as secondary fast cache
-      try {
-        const saved = localStorage.getItem(COMMUNITY_LOCAL_POSTS_KEY);
-        const existing = saved ? JSON.parse(saved) : [];
-        localStorage.setItem(
-          COMMUNITY_LOCAL_POSTS_KEY,
-          JSON.stringify([newPostObj, ...existing].slice(0, 30))
-        );
-      } catch (e) {
-        console.warn("LocalStorage save notice:", e);
-      }
 
       onPostCreated(newPostObj);
       toast.success(
         mediaItems.length > 1
-          ? `Carousel with ${mediaItems.length} photos shared! 📸🎉`
+          ? `Carousel with ${mediaItems.length} photos shared with all moms! 📸🎉`
           : postMode === "text"
           ? "Question shared with mothers! 🎉"
           : "Post shared with the BabyBites Community! 🎉"
       );
       handleClose();
-    } catch (e) {
-      console.error(e);
-      toast.error("Could not publish post.");
+    } catch (e: any) {
+      console.error("Error publishing post:", e);
+      toast.error(e?.message || "Could not publish post. Please try again.");
     } finally {
       setIsSubmitting(false);
     }

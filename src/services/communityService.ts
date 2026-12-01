@@ -258,3 +258,60 @@ export const markStoryAsViewed = (storyId: string): void => {
     console.error("Error marking story as viewed:", e);
   }
 };
+
+/**
+ * Uploads a community image or video to Supabase Storage so it persists permanently
+ * and is publicly visible to all mothers across all devices.
+ */
+export const uploadCommunityMedia = async (
+  file: File | Blob,
+  userId: string,
+  folder: "posts" | "stories",
+  seqIndex?: number
+): Promise<string> => {
+  const mime = (file as File).type || "image/webp";
+  const rawName = (file as File).name || "media";
+  let ext = rawName.includes(".") ? rawName.split(".").pop()?.toLowerCase() || "" : "";
+  if (!ext) {
+    if (mime.includes("webp")) ext = "webp";
+    else if (mime.includes("png")) ext = "png";
+    else if (mime.includes("gif")) ext = "gif";
+    else if (mime.includes("mp4")) ext = "mp4";
+    else if (mime.includes("webm")) ext = "webm";
+    else if (mime.includes("quicktime")) ext = "mov";
+    else ext = "jpg";
+  }
+
+  const uniqueSuffix = `${Date.now()}${seqIndex ? `-seq${seqIndex}` : ""}-${Math.random().toString(36).slice(2, 7)}`;
+  const objectPath = `${userId}/${folder}/${uniqueSuffix}.${ext}`;
+
+  // Primary bucket: community_media
+  const primary = await supabase.storage
+    .from("community_media")
+    .upload(objectPath, file, {
+      contentType: mime,
+      cacheControl: "31536000",
+      upsert: true,
+    });
+
+  if (!primary.error && primary.data?.path) {
+    const { data: pub } = supabase.storage.from("community_media").getPublicUrl(primary.data.path);
+    if (pub?.publicUrl) return pub.publicUrl;
+  }
+
+  // Fallback bucket: avatars (requires `${userId}/...` as first folder segment)
+  const fallback = await supabase.storage
+    .from("avatars")
+    .upload(objectPath, file, {
+      contentType: mime,
+      cacheControl: "31536000",
+      upsert: true,
+    });
+
+  if (!fallback.error && fallback.data?.path) {
+    const { data: pub } = supabase.storage.from("avatars").getPublicUrl(fallback.data.path);
+    if (pub?.publicUrl) return pub.publicUrl;
+  }
+
+  throw new Error(primary.error?.message || fallback.error?.message || "Failed to upload media to cloud storage.");
+};
