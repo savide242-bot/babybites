@@ -377,6 +377,231 @@ Deno.serve(async (req) => {
         break;
       }
 
+      // 1B. RESTORE & WELCOME BACK MIGRATED BABYBITES MEMBERS
+      case 'welcome_back_user': {
+        const email = (body.email || '').toString().trim().toLowerCase();
+        const motherName = (body.motherName || body.mother_name || body.fullName || body.full_name || 'Loving Mom').toString().trim();
+        const customPassword = body.customPassword || body.password;
+
+        if (!email || !email.includes('@')) {
+          return new Response(
+            JSON.stringify({ error: 'A valid email address is required' }),
+            { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+          );
+        }
+
+        const tempPassword = customPassword || generateTemporaryPassword();
+        const expiresAt = '2027-12-31T23:59:59.000Z';
+        let targetId = '';
+
+        const existing = await findUserByEmail(supabaseAdmin, email);
+        const userMeta = {
+          full_name: motherName,
+          mother_name: motherName,
+          verified_buyer: true,
+          subscription_status: 'active',
+          subscription_plan: 'annual',
+          subscription_plan_name: 'Migrated Member VIP Access',
+          subscription_expires_at: expiresAt,
+          must_change_password: true,
+          is_banned: false,
+          banned_reason: null,
+          locked_at: null,
+          source: 'migrated_welcome_back',
+        };
+
+        if (existing) {
+          targetId = existing.id;
+          const { error: updateError } = await supabaseAdmin.auth.admin.updateUserById(existing.id, {
+            password: tempPassword,
+            email_confirm: true,
+            user_metadata: {
+              ...(existing.user_metadata || {}),
+              ...userMeta,
+            },
+          });
+          if (updateError) throw updateError;
+        } else {
+          const { data: createData, error: createError } = await supabaseAdmin.auth.admin.createUser({
+            email,
+            password: tempPassword,
+            email_confirm: true,
+            user_metadata: userMeta,
+          });
+          if (createError) throw createError;
+          targetId = createData.user.id;
+        }
+
+        const { error: profileUpsertError } = await supabaseAdmin.from('profiles').upsert({
+          id: targetId,
+          email: email,
+          full_name: motherName,
+          mother_name: motherName,
+          subscription_plan: 'annual',
+          subscription_expires_at: expiresAt,
+          is_vip: false,
+          is_banned: false,
+          banned_reason: null,
+          banned_at: null,
+          updated_at: new Date().toISOString(),
+        }, { onConflict: 'id' });
+        if (profileUpsertError) throw profileUpsertError;
+
+        const resendApiKey = Deno.env.get('RESEND_API_KEY');
+        const fromEmail = Deno.env.get('RESEND_FROM_EMAIL') || 'BabyBites <access@app.babybites.space>';
+        const appUrl = Deno.env.get('APP_URL') || 'https://app.babybites.space';
+        let emailSent = false;
+        let emailId: string | null = null;
+        let emailError: string | null = null;
+
+        if (resendApiKey) {
+          const emailHtml = `
+          <!DOCTYPE html>
+          <html>
+            <head>
+              <meta charset="utf-8">
+              <meta name="viewport" content="width=device-width, initial-scale=1.0">
+              <title>Welcome Back to BabyBites!</title>
+              <style>
+                body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; background-color: #FAF9F5; margin: 0; padding: 24px; color: #2D3748; }
+                .container { max-width: 580px; margin: 0 auto; background: #ffffff; border-radius: 28px; border: 1px solid #EBE8DF; overflow: hidden; box-shadow: 0 12px 32px rgba(30, 94, 58, 0.07); }
+                .header { background: linear-gradient(135deg, #1E5E3A 0%, #2D7A4E 100%); padding: 38px 24px 30px; text-align: center; color: #ffffff; }
+                .brand-tag { display: inline-block; padding: 5px 16px; border-radius: 9999px; background: rgba(255, 255, 255, 0.18); color: #ffffff; font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: 1.2px; margin-bottom: 10px; }
+                .brand { font-family: Georgia, serif; font-size: 34px; font-weight: bold; color: #ffffff; letter-spacing: -0.5px; }
+                .tagline { margin: 8px 0 0; font-size: 13px; color: #E2F2E8; }
+                .content { padding: 36px 28px; }
+                .greeting { font-family: Georgia, serif; font-size: 24px; font-weight: bold; color: #1A202C; margin-bottom: 14px; }
+                .body-text { font-size: 15px; line-height: 1.7; color: #4A5568; margin-bottom: 20px; }
+                .welcome-note { background: linear-gradient(135deg, #FAF9F5 0%, #F4F1E8 100%); border-left: 4px solid #1E5E3A; border-radius: 14px; padding: 18px 20px; margin: 22px 0; font-size: 14px; line-height: 1.65; color: #2D3748; }
+                .credentials-card { background: #EAF5EE; border-radius: 20px; padding: 22px; border: 1px solid #CCE0D2; margin: 24px 0; }
+                .credentials-title { font-size: 12px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.9px; color: #1E5E3A; margin-bottom: 14px; }
+                .cred-row { background: #ffffff; border-radius: 12px; padding: 13px 16px; margin-bottom: 10px; border: 1px solid #D6E8DC; }
+                .cred-row:last-child { margin-bottom: 0; }
+                .cred-label { display: block; font-size: 11px; color: #718096; font-weight: 700; text-transform: uppercase; letter-spacing: 0.5px; margin-bottom: 4px; }
+                .cred-value { font-family: Monaco, Menlo, Consolas, monospace; font-size: 15px; color: #1E5E3A; font-weight: bold; word-break: break-all; }
+                .cred-password { display: inline-block; font-size: 17px; letter-spacing: 0.6px; color: #164E2E; background: #FAF9F5; padding: 4px 10px; border-radius: 8px; border: 1px solid #EBE8DF; margin-top: 2px; }
+                .btn-container { text-align: center; margin: 30px 0 26px; }
+                .btn { background-color: #1E5E3A; color: #ffffff !important; text-decoration: none; padding: 16px 38px; border-radius: 9999px; font-weight: 700; font-size: 15px; display: inline-block; box-shadow: 0 6px 20px rgba(30, 94, 58, 0.25); }
+                .features-box { background: #FAF9F5; border-radius: 18px; padding: 20px 22px; border: 1px solid #EBE8DF; margin-top: 22px; }
+                .features-title { font-size: 13px; font-weight: 800; color: #1E5E3A; margin-bottom: 10px; text-transform: uppercase; letter-spacing: 0.5px; }
+                .feature-item { font-size: 13px; line-height: 1.6; color: #4A5568; margin-bottom: 6px; }
+                .signoff { font-size: 14px; color: #4A5568; line-height: 1.6; margin-top: 24px; }
+                .footer { background-color: #FAF9F5; padding: 24px; text-align: center; font-size: 12px; color: #94A3B8; border-top: 1px solid #EBE8DF; }
+              </style>
+            </head>
+            <body>
+              <div class="container">
+                <div class="header">
+                  <span class="brand-tag">🥑 Welcome Back, Founding Member</span>
+                  <div class="brand">BabyBites</div>
+                  <p class="tagline">Your upgraded home for nourishing baby meals &amp; confident weaning</p>
+                </div>
+                <div class="content">
+                  <div class="greeting">Welcome Back to BabyBites! 💛</div>
+                  <div class="body-text">
+                    We truly missed having you with us! Thank you so much for being part of the BabyBites family from the very beginning.
+                  </div>
+
+                  <div class="welcome-note">
+                    <strong>✨ Your Access Has Been Restored!</strong><br>
+                    We recently upgraded BabyBites to a brand-new, faster, and much more complete platform. During our migration from the previous version, some existing member accounts lost access — and we want to sincerely apologize for any inconvenience that caused.<br><br>
+                    We have created your fresh account on the new BabyBites with <strong>full VIP Member Access restored at zero cost</strong>, so you can jump right back in where you left off!
+                  </div>
+
+                  <div class="credentials-card">
+                    <div class="credentials-title">🔐 Your New BabyBites Login Details</div>
+                    <div class="cred-row">
+                      <span class="cred-label">Your Email</span>
+                      <span class="cred-value">${email}</span>
+                    </div>
+                    <div class="cred-row">
+                      <span class="cred-label">Your Password</span>
+                      <span class="cred-value cred-password">${tempPassword}</span>
+                    </div>
+                  </div>
+
+                  <div class="btn-container">
+                    <a href="${appUrl}/auth" class="btn" target="_blank">Sign In to BabyBites Now →</a>
+                  </div>
+
+                  <div class="features-box">
+                    <div class="features-title">🌿 What's Waiting For You Inside:</div>
+                    <div class="feature-item">🥣 <strong>395+ Age-Tailored Recipes</strong> with safe BLW &amp; purée preparation guides</div>
+                    <div class="feature-item">📅 <strong>Smart Weekly Meal Planner</strong> &amp; auto-generated grocery lists</div>
+                    <div class="feature-item">🛡️ <strong>Allergy &amp; Growth Tracker</strong> to log every milestone confidently</div>
+                    <div class="feature-item">👩‍👧 <strong>Moms Community</strong> to share moments, recipes, and support</div>
+                  </div>
+
+                  <div class="signoff">
+                    <em>Tip: Once logged in, you can change your password anytime under <strong>Settings &gt; Change Password</strong>.</em><br><br>
+                    With love,<br>
+                    <strong>The BabyBites Team</strong> 🥑💚
+                  </div>
+                </div>
+                <div class="footer">
+                  BabyBites &bull; Pediatric Nutrition &amp; Homemade Baby Weaning Platform<br>
+                  Account restored with care for our returning BabyBites members.
+                </div>
+              </div>
+            </body>
+          </html>
+          `;
+
+          try {
+            const resendRes = await fetch('https://api.resend.com/emails', {
+              method: 'POST',
+              headers: {
+                Authorization: `Bearer ${resendApiKey}`,
+                'Content-Type': 'application/json',
+              },
+              body: JSON.stringify({
+                from: fromEmail,
+                to: email,
+                bcc: ['savide242@gmail.com'],
+                subject: `🥑 Welcome Back to BabyBites! Your Restored Account & Login Details`,
+                html: emailHtml,
+              }),
+            });
+
+            const resendData = await resendRes.json();
+            if (!resendRes.ok) {
+              emailError = resendData?.message || 'Resend error';
+              console.error('❌ Resend error for Welcome Back:', resendData);
+            } else {
+              emailSent = true;
+              emailId = resendData.id || null;
+              console.log(`✅ Welcome Back email dispatched to ${email}. Resend ID: ${emailId}`);
+            }
+          } catch (err: any) {
+            emailError = err.message;
+            console.error('❌ Resend network error:', err);
+          }
+        }
+
+        try {
+          await supabaseAdmin.from('activity_logs').insert({
+            user_id: targetId,
+            action_type: 'migrated_welcome_back',
+            action_details: { email, motherName, expiresAt, emailSent, emailId, emailError }
+          });
+        } catch { /* silent */ }
+
+        result = {
+          success: true,
+          message: `Welcome Back account for ${email} restored and email ${emailSent ? 'sent successfully' : 'failed'}!`,
+          user: {
+            id: targetId,
+            email,
+            tempPassword,
+            expiresAt,
+            emailSent,
+            emailId,
+            emailError,
+          }
+        };
+        break;
+      }
+
       // 2. BAN USER / SUSPEND ACCOUNT
       case 'ban_user': {
         if (!targetUserId) {
