@@ -1,4 +1,5 @@
 import { createClient } from "https://esm.sh/@supabase/supabase-js@2.45.0";
+import { renderBabyBitesEmail } from "../_shared/emailTemplates.ts";
 
 const corsHeaders = {
   "Access-Control-Allow-Origin": "*",
@@ -88,52 +89,22 @@ Deno.serve(async (req) => {
     }
 
     // Botanical HTML email template
-    const html = `
-    <!DOCTYPE html>
-    <html>
-      <head>
-        <meta charset="utf-8">
-        <style>
-          body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; background-color: #FAF9F5; margin: 0; padding: 24px; color: #2D3748; }
-          .container { max-width: 560px; margin: 0 auto; background: #ffffff; border-radius: 24px; border: 1px solid #EBE8DF; overflow: hidden; box-shadow: 0 4px 20px rgba(0,0,0,0.03); }
-          .header { background-color: #FAF9F5; padding: 32px 24px; text-align: center; border-bottom: 1px solid #EBE8DF; }
-          .logo { width: 56px; height: 56px; border-radius: 50%; object-fit: cover; }
-          .brand { font-family: Georgia, serif; font-size: 24px; font-weight: bold; color: #1E5E3A; margin-top: 8px; }
-          .content { padding: 32px 24px; }
-          .title { font-family: Georgia, serif; font-size: 20px; font-weight: bold; color: #1A202C; margin-bottom: 12px; }
-          .body-text { font-size: 15px; line-height: 1.6; color: #4A5568; margin-bottom: 24px; }
-          .highlight-card { background: #EAF5EE; border-radius: 16px; padding: 16px; border: 1px solid #CCE0D2; color: #1E5E3A; font-size: 14px; margin-bottom: 24px; }
-          .btn-container { text-align: center; margin: 32px 0 16px; }
-          .btn { background-color: #1E5E3A; color: #ffffff !important; text-decoration: none; padding: 14px 28px; border-radius: 9999px; font-weight: 600; font-size: 14px; display: inline-block; }
-          .footer { background-color: #FAF9F5; padding: 20px 24px; text-align: center; font-size: 12px; color: #A0AEC0; border-top: 1px solid #EBE8DF; }
-        </style>
-      </head>
-      <body>
-        <div class="container">
-          <div class="header">
-            <div class="brand">BabyBites</div>
-            <p style="margin: 4px 0 0; font-size: 12px; color: #718096;">Nourishing meals for growing babies</p>
-          </div>
-          <div class="content">
-            <div class="title">${title}</div>
-            <div class="body-text">${message}</div>
-            
-            <div class="highlight-card">
-              🌱 <strong>Personalized for ${babyName}:</strong> Every bite counts toward healthy eating habits!
-            </div>
-
-            <div class="btn-container">
-              <a href="${actionUrl}" class="btn">${actionText}</a>
-            </div>
-          </div>
-          <div class="footer">
-            BabyBites &bull; Pediatric nutrition and wholesome homemade baby food.<br>
-            You are receiving this because you signed up for BabyBites.
-          </div>
-        </div>
-      </body>
-    </html>
-    `;
+    const html = renderBabyBitesEmail({
+      preheader: title,
+      eyebrow: "BabyBites Update",
+      headline: title,
+      introHtml: message,
+      callout: {
+        title: `🌱 Personalized for ${babyName}`,
+        bodyHtml: "Every bite counts toward healthy, happy eating habits!",
+        tone: "botanical",
+      },
+      cta: {
+        label: actionText,
+        url: actionUrl,
+      },
+      footerNote: "You are receiving this because you are part of BabyBites.",
+    });
 
     const resendResponse = await fetch("https://api.resend.com/emails", {
       method: "POST",
