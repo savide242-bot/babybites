@@ -40,20 +40,29 @@ import { AtmosphericBackground } from "@/components/layout/AtmosphericBackground
 const STORAGE_KEY_PERSONALIZED = "babybites_persisted_personalized_plan_v4";
 const STORAGE_KEY_CUSTOM = "babybites_persisted_custom_plan_v4";
 
-const getMealPlanStorageKey = (type: "personalized" | "custom", uid?: string | null, babyId?: string | null) => {
+const getMealPlanStorageKey = (type: "personalized" | "custom", uid?: string | null) => {
   const base = type === "personalized" ? STORAGE_KEY_PERSONALIZED : STORAGE_KEY_CUSTOM;
-  if (!uid && !babyId) return base;
-  return `${base}_${uid || "guest"}_${babyId || "default"}`;
+  if (!uid) return base;
+  return `${base}_${uid}`;
 };
 
 const loadCachedPlan = (type: "personalized" | "custom", uid?: string | null, babyId?: string | null): MealPlan | null => {
   try {
-    const key = getMealPlanStorageKey(type, uid, babyId);
-    const raw = localStorage.getItem(key) || (!uid ? localStorage.getItem(type === "personalized" ? STORAGE_KEY_PERSONALIZED : STORAGE_KEY_CUSTOM) : null);
-    if (raw) {
-      const parsed = JSON.parse(raw);
-      if (parsed && typeof parsed === "object" && Object.keys(parsed).length > 0) {
-        return parsed;
+    const base = type === "personalized" ? STORAGE_KEY_PERSONALIZED : STORAGE_KEY_CUSTOM;
+    const candidateKeys = [
+      getMealPlanStorageKey(type, uid),
+      uid && babyId ? `${base}_${uid}_${babyId}` : null,
+      uid ? `${base}_${uid}_default` : null,
+      base,
+    ].filter(Boolean) as string[];
+
+    for (const key of candidateKeys) {
+      const raw = localStorage.getItem(key);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === "object" && Object.keys(parsed).length > 0) {
+          return parsed;
+        }
       }
     }
   } catch (e) {
@@ -62,15 +71,32 @@ const loadCachedPlan = (type: "personalized" | "custom", uid?: string | null, ba
   return null;
 };
 
-const persistPlanLocal = (type: "personalized" | "custom", plan: MealPlan, uid?: string | null, babyId?: string | null) => {
+const persistPlanLocal = (type: "personalized" | "custom", plan: MealPlan, uid?: string | null, _babyId?: string | null) => {
   try {
+    const key = getMealPlanStorageKey(type, uid);
     if (plan && Object.keys(plan).length > 0) {
-      const key = getMealPlanStorageKey(type, uid, babyId);
       localStorage.setItem(key, JSON.stringify(plan));
+    } else {
+      localStorage.removeItem(key);
     }
   } catch (e) {
     console.warn("Failed to persist plan to localStorage:", e);
   }
+};
+
+const buildPlanFromRows = (rows: any[]): MealPlan => {
+  const result: MealPlan = {};
+  rows.forEach((item: any) => {
+    if (!result[item.day_of_week]) {
+      result[item.day_of_week] = {};
+    }
+    result[item.day_of_week][item.meal_type] = {
+      recipeId: item.recipe_id,
+      prepared: item.prepared || false,
+      dbId: item.id,
+    };
+  });
+  return result;
 };
 
 const MealPlanner = () => {
@@ -148,12 +174,65 @@ const MealPlanner = () => {
     }
   };
 
-  // ========== LOAD PLANS SEPARATELY WITH INSTANT LOCALSTORAGE RESTORE ==========
+  // ========== LOAD PLANS SEPARATELY WITH PERMANENT CLOUD & LOCAL RESTORE ==========
+  const syncPlanToCloud = async (
+    uid: string,
+    weekStart: string,
+    plan: MealPlan,
+    planType: "personalized" | "custom"
+  ): Promise<MealPlan | null> => {
+    try {
+      const inserts: any[] = [];
+      Object.entries(plan).forEach(([day, meals]) => {
+        Object.entries(meals).forEach(([mealType, slot]) => {
+          if (slot.recipeId) {
+            inserts.push({
+              user_id: uid,
+              day_of_week: day,
+              meal_type: mealType,
+              recipe_id: slot.recipeId,
+              prepared: slot.prepared || false,
+              week_start_date: weekStart,
+              plan_type: planType,
+            });
+          }
+        });
+      });
+
+      if (inserts.length === 0) return null;
+
+      await supabase
+        .from('meal_plans')
+        .delete()
+        .eq('user_id', uid)
+        .eq('week_start_date', weekStart)
+        .eq('plan_type', planType);
+
+      const { data, error } = await supabase
+        .from('meal_plans')
+        .upsert(inserts, { onConflict: 'user_id,week_start_date,day_of_week,meal_type,plan_type' })
+        .select();
+
+      if (error) {
+        console.warn(`Cloud sync failed for ${planType} plan:`, error);
+        return null;
+      }
+
+      if (data && data.length > 0) {
+        return buildPlanFromRows(data);
+      }
+      return plan;
+    } catch (e) {
+      console.warn(`Cloud sync exception for ${planType}:`, e);
+      return null;
+    }
+  };
+
   const loadMealPlans = async (uid: string) => {
     const weekStart = getWeekStartDate();
     setCurrentWeekStart(weekStart);
 
-    // 1. Instantly restore from localStorage (0ms loading delay, never wiped!)
+    // 1. Instantly restore from localStorage (0ms loading delay)
     const cachedPerso = loadCachedPlan("personalized", uid, activeBaby?.id);
     const cachedCust = loadCachedPlan("custom", uid, activeBaby?.id);
 
@@ -169,63 +248,76 @@ const MealPlanner = () => {
       setHasCustomPlan(true);
     }
 
-    // 2. Sync with Supabase Cloud
+    // 2. Sync with Supabase Cloud (fetch most recent saved week per plan_type so plans NEVER disappear when a new week starts!)
     try {
       const { data, error } = await supabase
         .from('meal_plans')
         .select('*')
         .eq('user_id', uid)
-        .eq('week_start_date', weekStart);
+        .order('week_start_date', { ascending: false })
+        .order('created_at', { ascending: false })
+        .limit(200);
 
       if (error) {
         console.warn('Error loading meal plans from cloud:', error);
         return;
       }
 
-      if (data && data.length > 0) {
-        // Separate by plan_type
-        const persoPlan: MealPlan = {};
-        const custPlan: MealPlan = {};
+      const allRows = data || [];
+      const persoRowsAll = allRows.filter((item: any) => (item.plan_type || 'custom') === 'personalized');
+      const customRowsAll = allRows.filter((item: any) => (item.plan_type || 'custom') === 'custom');
 
-        data.forEach((item: any) => {
-          const planType = item.plan_type || 'custom';
-          const target = planType === 'personalized' ? persoPlan : custPlan;
-
-          if (!target[item.day_of_week]) {
-            target[item.day_of_week] = {};
-          }
-          target[item.day_of_week][item.meal_type] = {
-            recipeId: item.recipe_id,
-            prepared: item.prepared || false,
-            dbId: item.id,
-          };
-        });
-
-        if (Object.keys(persoPlan).length > 0) {
-          setPersonalizedPlan(persoPlan);
-          setHasPersonalizedPlan(true);
-          setPersonalizedPlanAccepted(true);
-          persistPlanLocal("personalized", persoPlan, uid, activeBaby?.id);
+      // Resolve latest week for Personalized Plan (current week first, otherwise carry forward latest saved week)
+      let persoPlan: MealPlan = {};
+      if (persoRowsAll.length > 0) {
+        const currentPersoRows = persoRowsAll.filter((r: any) => r.week_start_date === weekStart);
+        if (currentPersoRows.length > 0) {
+          persoPlan = buildPlanFromRows(currentPersoRows);
+        } else {
+          const latestWeek = persoRowsAll[0].week_start_date;
+          const carriedRows = persoRowsAll.filter((r: any) => r.week_start_date === latestWeek);
+          const carriedPlan = buildPlanFromRows(carriedRows);
+          const synced = await syncPlanToCloud(uid, weekStart, carriedPlan, 'personalized');
+          persoPlan = synced || carriedPlan;
         }
+      } else if (cachedPerso && Object.keys(cachedPerso).length > 0) {
+        const synced = await syncPlanToCloud(uid, weekStart, cachedPerso, 'personalized');
+        persoPlan = synced || cachedPerso;
+      }
 
-        if (Object.keys(custPlan).length > 0) {
-          setCustomPlan(custPlan);
-          setHasCustomPlan(true);
-          persistPlanLocal("custom", custPlan, uid, activeBaby?.id);
+      // Resolve latest week for Custom Plan (current week first, otherwise carry forward latest saved week)
+      let custPlan: MealPlan = {};
+      if (customRowsAll.length > 0) {
+        const currentCustomRows = customRowsAll.filter((r: any) => r.week_start_date === weekStart);
+        if (currentCustomRows.length > 0) {
+          custPlan = buildPlanFromRows(currentCustomRows);
+        } else {
+          const latestWeek = customRowsAll[0].week_start_date;
+          const carriedRows = customRowsAll.filter((r: any) => r.week_start_date === latestWeek);
+          const carriedPlan = buildPlanFromRows(carriedRows);
+          const synced = await syncPlanToCloud(uid, weekStart, carriedPlan, 'custom');
+          custPlan = synced || carriedPlan;
         }
+      } else if (cachedCust && Object.keys(cachedCust).length > 0) {
+        const synced = await syncPlanToCloud(uid, weekStart, cachedCust, 'custom');
+        custPlan = synced || cachedCust;
+      }
 
+      if (Object.keys(persoPlan).length > 0) {
+        setPersonalizedPlan(persoPlan);
+        setHasPersonalizedPlan(true);
+        setPersonalizedPlanAccepted(true);
+        persistPlanLocal("personalized", persoPlan, uid, activeBaby?.id);
+      }
+
+      if (Object.keys(custPlan).length > 0) {
+        setCustomPlan(custPlan);
+        setHasCustomPlan(true);
+        persistPlanLocal("custom", custPlan, uid, activeBaby?.id);
+      }
+
+      if (Object.keys(persoPlan).length > 0 || Object.keys(custPlan).length > 0) {
         setActiveTab(Object.keys(persoPlan).length > 0 ? "auto" : "manual");
-      } else {
-        // Cloud has no records for the current week.
-        // DO NOT WIPE! If we have a local personalized plan, keep it and back it up to cloud!
-        if (cachedPerso && Object.keys(cachedPerso).length > 0) {
-          setPersonalizedPlan(cachedPerso);
-          setHasPersonalizedPlan(true);
-          setPersonalizedPlanAccepted(true);
-          setActiveTab("auto");
-          // Background upload for new week
-          autoSavePlanToCloud(uid, weekStart, cachedPerso);
-        }
       }
     } catch (err) {
       console.warn("Exception in loadMealPlans:", err);
@@ -253,36 +345,10 @@ const MealPlanner = () => {
 
   
   const autoSavePlanToCloud = async (uid: string, weekStart: string, plan: MealPlan) => {
-    try {
-      await supabase
-        .from('meal_plans')
-        .delete()
-        .eq('user_id', uid)
-        .eq('week_start_date', weekStart)
-        .eq('plan_type', 'personalized');
-
-      const inserts: any[] = [];
-      Object.entries(plan).forEach(([day, meals]) => {
-        Object.entries(meals).forEach(([mealType, slot]) => {
-          if (slot.recipeId) {
-            inserts.push({
-              user_id: uid,
-              day_of_week: day,
-              meal_type: mealType,
-              recipe_id: slot.recipeId,
-              prepared: slot.prepared || false,
-              week_start_date: weekStart,
-              plan_type: 'personalized',
-            });
-          }
-        });
-      });
-
-      if (inserts.length > 0) {
-        await supabase.from('meal_plans').insert(inserts);
-      }
-    } catch (e) {
-      console.warn("Auto-save to cloud failed:", e);
+    const saved = await syncPlanToCloud(uid, weekStart, plan, 'personalized');
+    if (saved) {
+      setPersonalizedPlan(saved);
+      persistPlanLocal("personalized", saved, uid, activeBaby?.id);
     }
   };
 
@@ -415,6 +481,7 @@ const MealPlanner = () => {
       setPersonalizedPlan(savedPlan);
       setPersonalizedPlanAccepted(true);
       setHasPersonalizedPlan(true);
+      persistPlanLocal("personalized", savedPlan, userId, activeBaby?.id);
       
       // Update shopping list from personalized plan ONLY
       await updateShoppingListFromPlan(savedPlan);
@@ -453,13 +520,17 @@ const MealPlanner = () => {
         return;
       }
 
-      setCustomPlan((prev) => ({
-        ...prev,
-        [day]: {
-          ...prev[day],
-          [mealType]: { recipeId, prepared: false, dbId: data.id },
-        },
-      }));
+      setCustomPlan((prev) => {
+        const updated = {
+          ...prev,
+          [day]: {
+            ...prev[day],
+            [mealType]: { recipeId, prepared: false, dbId: data.id },
+          },
+        };
+        persistPlanLocal("custom", updated, userId, activeBaby?.id);
+        return updated;
+      });
       
       setHasCustomPlan(true);
       const recipe = recipes.find(r => String(r.id) === String(recipeId));
@@ -481,6 +552,7 @@ const MealPlanner = () => {
         delete newPlan[day][mealType];
         if (Object.keys(newPlan[day]).length === 0) delete newPlan[day];
       }
+      persistPlanLocal("custom", newPlan, userId, activeBaby?.id);
       return newPlan;
     });
 
@@ -494,13 +566,17 @@ const MealPlanner = () => {
     const newPrepared = !slot.prepared;
     await supabase.from('meal_plans').update({ prepared: newPrepared }).eq('id', slot.dbId);
 
-    setCustomPlan((prev) => ({
-      ...prev,
-      [day]: {
-        ...prev[day],
-        [mealType]: { ...slot, prepared: newPrepared },
-      },
-    }));
+    setCustomPlan((prev) => {
+      const updated = {
+        ...prev,
+        [day]: {
+          ...prev[day],
+          [mealType]: { ...slot, prepared: newPrepared },
+        },
+      };
+      persistPlanLocal("custom", updated, userId, activeBaby?.id);
+      return updated;
+    });
   };
 
   const clearCustomDay = async (day: string) => {
@@ -515,6 +591,7 @@ const MealPlanner = () => {
     setCustomPlan(prev => {
       const newPlan = { ...prev };
       delete newPlan[day];
+      persistPlanLocal("custom", newPlan, userId, activeBaby?.id);
       return newPlan;
     });
 
@@ -583,6 +660,7 @@ const MealPlanner = () => {
 
       setCustomPlan(newPlan);
       setHasCustomPlan(true);
+      persistPlanLocal("custom", newPlan, userId, activeBaby?.id);
       confetti({ particleCount: 150, spread: 100, origin: { y: 0.6 } });
       toast.success(`🎉 Applied "${template.name}" template!`);
     } finally {
@@ -649,6 +727,7 @@ const MealPlanner = () => {
       setCurrentWeekStart(newWeekStart);
       setHasShownCompletionModal(false);
       setHasCustomPlan(true);
+      persistPlanLocal("custom", rebuiltPlan, userId, activeBaby?.id);
       
       confetti({ particleCount: 200, spread: 120, origin: { y: 0.6 } });
       toast.success("🎉 New week generated!");

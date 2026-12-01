@@ -32,24 +32,44 @@ const categorizeIngredient = (ingredient: string): string => {
 };
 
 /**
- * Syncs shopping list items from the current week's meal plans.
- * Fetches meal_plans for the current week, maps recipe IDs to ingredients,
- * preserves checked state of existing items, and updates the DB.
- * Returns the final list of shopping items.
+ * Syncs shopping list items from the active meal plan.
+ * Prefers current week's meal plans; if the week just rolled over,
+ * carries forward from the user's most recent saved meal plan so nothing disappears.
  */
 export const syncShoppingListFromMealPlans = async (userId: string) => {
   const weekStart = getWeekStartDate();
 
-  // Fetch current week's meal plans
-  const { data: mealPlans, error: mpError } = await supabase
+  // Fetch current week's meal plans first
+  let { data: mealPlans, error: mpError } = await supabase
     .from('meal_plans')
-    .select('recipe_id, day_of_week, meal_type')
+    .select('recipe_id, day_of_week, meal_type, week_start_date')
     .eq('user_id', userId)
     .eq('week_start_date', weekStart);
 
   if (mpError) {
     console.error('Error fetching meal plans for sync:', mpError);
     return null;
+  }
+
+  // Fallback to most recent saved week so shopping list stays intact across weeks
+  if (!mealPlans || mealPlans.length === 0) {
+    const { data: recentPlans, error: recentErr } = await supabase
+      .from('meal_plans')
+      .select('recipe_id, day_of_week, meal_type, week_start_date')
+      .eq('user_id', userId)
+      .order('week_start_date', { ascending: false })
+      .order('created_at', { ascending: false })
+      .limit(56);
+
+    if (recentErr) {
+      console.error('Error fetching fallback meal plans for sync:', recentErr);
+      return null;
+    }
+
+    if (recentPlans && recentPlans.length > 0) {
+      const latestWeek = recentPlans[0].week_start_date;
+      mealPlans = recentPlans.filter((p) => p.week_start_date === latestWeek);
+    }
   }
 
   if (!mealPlans || mealPlans.length === 0) {

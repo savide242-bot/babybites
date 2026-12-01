@@ -27,19 +27,26 @@ export const useTodaysMealStatus = (recipeId: string | undefined) => {
           return;
         }
 
-        // Fetch all today's meals
+        // Fetch today's meals from the most recent saved week
         const { data: allMeals, error: allError } = await supabase
           .from('meal_plans')
-          .select('id, meal_type, recipe_id, prepared')
+          .select('id, meal_type, recipe_id, prepared, week_start_date')
           .eq('user_id', session.user.id)
-          .eq('day_of_week', todayDayName);
+          .eq('day_of_week', todayDayName)
+          .order('week_start_date', { ascending: false })
+          .order('created_at', { ascending: false });
 
         if (allError) throw allError;
-        
-        if (allMeals) {
-          setTodayMeals(allMeals);
-          const thisRecipe = allMeals.find(m => m.recipe_id === recipeId);
+
+        if (allMeals && allMeals.length > 0) {
+          const latestWeek = (allMeals[0] as any).week_start_date;
+          const activeWeekMeals = allMeals.filter((m: any) => m.week_start_date === latestWeek);
+          setTodayMeals(activeWeekMeals);
+          const thisRecipe = activeWeekMeals.find(m => m.recipe_id === recipeId);
           setMealPlanEntry(thisRecipe || null);
+        } else {
+          setTodayMeals([]);
+          setMealPlanEntry(null);
         }
 
         setIsLoading(false);
