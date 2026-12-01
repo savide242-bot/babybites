@@ -5,6 +5,7 @@ import {
   type PushSubscription, 
   type NotificationPayload 
 } from "../_shared/webpush.ts";
+import { renderBabyBitesEmail } from "../_shared/emailTemplates.ts";
 
 const corsHeaders = {
   'Access-Control-Allow-Origin': '*',
@@ -197,45 +198,20 @@ Deno.serve(async (req) => {
         const rawBody = (payload.body || '').trim();
         const hasGreeting = /^(dear|hello|hi|hey|olá|ola|oi|welcome|bom dia|boa tarde|prezada|querida)/i.test(rawBody);
         const greetingPrefix = hasGreeting ? '' : (recipientName ? `Dear ${recipientName},<br><br>` : '');
+        const formattedBody = `${greetingPrefix}${rawBody.replace(/\n/g, '<br>')}`;
 
-        return `
-      <!DOCTYPE html>
-      <html>
-        <head>
-          <meta charset="utf-8">
-          <style>
-            body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; background-color: #FAF9F5; margin: 0; padding: 24px; color: #2D3748; }
-            .container { max-width: 560px; margin: 0 auto; background: #ffffff; border-radius: 24px; border: 1px solid #EBE8DF; overflow: hidden; box-shadow: 0 4px 20px rgba(0,0,0,0.03); }
-            .header { background-color: #FAF9F5; padding: 28px 24px; text-align: center; border-bottom: 1px solid #EBE8DF; }
-            .logo { width: 56px; height: 56px; border-radius: 50%; object-fit: cover; }
-            .content { padding: 32px 28px; line-height: 1.6; }
-            .title { font-size: 20px; font-weight: bold; color: #1E5E3A; margin: 0 0 16px 0; }
-            .body-text { font-size: 15px; color: #4A5568; margin-bottom: 24px; white-space: pre-line; }
-            .btn { display: inline-block; background-color: #1E5E3A; color: #ffffff !important; text-decoration: none; padding: 14px 32px; border-radius: 9999px; font-weight: bold; font-size: 14px; text-align: center; }
-            .footer { padding: 20px 24px; background-color: #FAF9F5; text-align: center; font-size: 11px; color: #718096; border-top: 1px solid #EBE8DF; }
-          </style>
-        </head>
-        <body>
-          <div class="container">
-            <div class="header">
-              <img src="https://app.babybites.space/logo.png" alt="BabyBites" class="logo" />
-              <div style="margin-top: 8px; font-size: 16px; font-weight: bold; color: #1E5E3A;">BabyBites</div>
-            </div>
-            <div class="content">
-              <h2 class="title">${payload.title}</h2>
-              <div class="body-text">${greetingPrefix}${rawBody}</div>
-              <div style="text-align: center; margin-top: 28px;">
-                <a href="${emailActionUrl}" class="btn">${payload.action_label || 'Open BabyBites'}</a>
-              </div>
-            </div>
-            <div class="footer">
-              BabyBites &bull; Gentle, Pediatric Weaning &amp; Nutrition Companion<br>
-              You received this message because you are a registered member of BabyBites.
-            </div>
-          </div>
-        </body>
-      </html>
-      `;
+        return renderBabyBitesEmail({
+          preheader: payload.title || emailSubject,
+          eyebrow: 'BabyBites Community Update',
+          headline: payload.title || 'Important Update from BabyBites',
+          introHtml: formattedBody,
+          cta: {
+            label: `${payload.action_label || 'Open BabyBites'} →`,
+            url: emailActionUrl,
+          },
+          closingHtml: `With love,<br><strong style="color: #184D30;">The BabyBites Team</strong> 🥑💚`,
+          footerNote: 'You received this message because you are a registered member of BabyBites.',
+        });
       };
 
       let targetEmails: Array<{ email: string; name: string }> = [];

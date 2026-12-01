@@ -849,70 +849,29 @@ Deno.serve(async (req) => {
           ? '🔔 [Test Alert] BabyBites System Monitor & Quotas' 
           : '⚠️ [BabyBites Alert] Supabase Quota Threshold Reached';
 
-        const alertHtml = `
-        <!DOCTYPE html>
-        <html>
-          <head>
-            <meta charset="utf-8">
-            <style>
-              body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, Helvetica, Arial, sans-serif; background-color: #FAF9F5; margin: 0; padding: 24px; color: #2D3748; }
-              .container { max-width: 580px; margin: 0 auto; background: #ffffff; border-radius: 28px; border: 1px solid #EBE8DF; overflow: hidden; box-shadow: 0 10px 30px rgba(30, 94, 58, 0.06); }
-              .header { background: linear-gradient(135deg, #FAF9F5 0%, #F5F3EC 100%); padding: 32px 24px; text-align: center; border-bottom: 1px solid #EBE8DF; }
-              .badge { display: inline-block; padding: 5px 14px; border-radius: 9999px; background: ${isTest ? '#EAF5EE' : '#FEF3C7'}; color: ${isTest ? '#1E5E3A' : '#92400E'}; font-size: 11px; font-weight: 800; text-transform: uppercase; letter-spacing: 0.8px; margin-bottom: 8px; }
-              .title { font-family: Georgia, serif; font-size: 24px; font-weight: bold; color: #1E5E3A; }
-              .content { padding: 32px 28px; }
-              .stats-grid { display: flex; gap: 12px; margin: 20px 0; }
-              .stat-box { flex: 1; background: #FAF9F5; border: 1px solid #EBE8DF; border-radius: 16px; padding: 16px; text-align: center; }
-              .stat-val { font-size: 22px; font-weight: bold; color: #1E5E3A; }
-              .stat-lbl { font-size: 11px; text-transform: uppercase; color: #718096; font-weight: 700; margin-top: 4px; }
-              .info-box { background: #EAF5EE; border-left: 4px solid #1E5E3A; padding: 14px 18px; border-radius: 8px; font-size: 13px; line-height: 1.5; color: #164E2E; margin-bottom: 24px; }
-              .btn { display: inline-block; background-color: #1E5E3A; color: #ffffff !important; text-decoration: none; padding: 14px 32px; border-radius: 9999px; font-weight: bold; font-size: 14px; }
-              .footer { background: #FAF9F5; padding: 20px; text-align: center; font-size: 11px; color: #A0AEC0; border-top: 1px solid #EBE8DF; }
-            </style>
-          </head>
-          <body>
-            <div class="container">
-              <div class="header">
-                <span class="badge">${isTest ? '🧪 Test Email Notification' : '⚠️ Cloud Resource Alert'}</span>
-                <div class="title">BabyBites Cloud Monitor</div>
-                <p style="margin: 4px 0 0; font-size: 13px; color: #718096;">Real-time infrastructure update</p>
-              </div>
-              <div class="content">
-                <h3 style="margin-top: 0; color: #1A202C;">System Status Report</h3>
-                <p style="font-size: 14px; color: #4A5568; line-height: 1.6;">
-                  ${note}. Your Supabase cloud infrastructure is operating smoothly and health metrics have been verified.
-                </p>
-
-                <div class="stats-grid">
-                  <div class="stat-box">
-                    <div class="stat-val">${usersCount}</div>
-                    <div class="stat-lbl">Registered Mothers</div>
-                  </div>
-                  <div class="stat-box">
-                    <div class="stat-val">${storageMb} MB</div>
-                    <div class="stat-lbl">Storage Used (1GB Free)</div>
-                  </div>
-                  <div class="stat-box">
-                    <div class="stat-val">100%</div>
-                    <div class="stat-lbl">Service Health</div>
-                  </div>
-                </div>
-
-                <div class="info-box">
-                  <strong>💡 Super Admin Action Guide:</strong> If storage or users exceed 85% during your launch campaign, simply click "Upgrade to Pro" ($25/mo) in the Supabase Dashboard to instantly expand limits to 100 GB storage and 100,000 active users with zero downtime.
-                </div>
-
-                <div style="text-align: center; margin-top: 24px;">
-                  <a href="https://supabase.com/dashboard/project/fcrtrdnrnwfuamoyflay" class="btn">Open Supabase Dashboard</a>
-                </div>
-              </div>
-              <div class="footer">
-                BabyBites Super Admin Real-Time Alert System &bull; ${new Date().toUTCString()}
-              </div>
-            </div>
-          </body>
-        </html>
-        `;
+        const alertHtml = renderBabyBitesEmail({
+          preheader: isTest
+            ? 'Test alert: BabyBites cloud monitor & quota status'
+            : 'Warning: BabyBites Supabase quota threshold reached',
+          eyebrow: isTest ? '🧪 System Test Alert' : '⚠️ Cloud Resource Alert',
+          headline: 'BabyBites Cloud Monitor',
+          introHtml: `${note}. Your Supabase cloud infrastructure status and live metrics are summarized below.`,
+          callout: {
+            title: '📊 Live Infrastructure Metrics',
+            bodyHtml: `<strong>Registered Mothers:</strong> ${usersCount}<br><strong>Storage Used:</strong> ${storageMb} MB (1 GB Free Tier)<br><strong>Service Health:</strong> 100% Operational`,
+            tone: isTest ? 'botanical' : 'warm',
+          },
+          cta: {
+            label: 'Open Supabase Dashboard →',
+            url: 'https://supabase.com/dashboard/project/fcrtrdnrnwfuamoyflay',
+          },
+          stepsTitle: '💡 Super Admin Action Guide',
+          steps: [
+            'If storage or users exceed 85% during your launch campaign, upgrade to Pro ($25/mo) in Supabase.',
+            'Limits expand instantly to 100 GB storage and 100,000 active users with zero downtime.',
+          ],
+          footerNote: `BabyBites Super Admin Real-Time Alert System &bull; ${new Date().toUTCString()}`,
+        });
 
         let emailsSent = 0;
         for (const recipient of adminRecipients) {
