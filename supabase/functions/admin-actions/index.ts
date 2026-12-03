@@ -110,6 +110,11 @@ Deno.serve(async (req) => {
     console.log(`Admin ${user.id} performing ${action}`);
 
     let result: any = { success: true };
+    const PLACEHOLDER_NAMES = new Set(['loving mom', 'loving mother', 'mom', 'user', 'parent', '']);
+    const cleanRealName = (raw?: string | null): string | null => {
+      const val = (raw ?? '').toString().trim();
+      return PLACEHOLDER_NAMES.has(val.toLowerCase()) ? null : val;
+    };
 
     switch (action) {
       // 1. ADD / CREATE MOTHER TRIAL ACCOUNT (DAY 20 FREE ACCESS GIFT)
@@ -137,6 +142,7 @@ Deno.serve(async (req) => {
 
         let targetId = '';
         let isNew = false;
+        const realProfileName = cleanRealName(motherName);
 
         // Check if user already exists
         const existing = await findUserByEmail(supabaseAdmin, email);
@@ -145,13 +151,14 @@ Deno.serve(async (req) => {
           targetId = existing.id;
           console.log(`Existing user ${email} found (${existing.id}). Upgrading to VIP Trial...`);
 
+          const preservedName = realProfileName ?? cleanRealName(existing.user_metadata?.full_name) ?? cleanRealName(existing.user_metadata?.mother_name);
+
           await supabaseAdmin.auth.admin.updateUserById(existing.id, {
             password: tempPassword,
             email_confirm: true,
             user_metadata: {
               ...(existing.user_metadata || {}),
-              full_name: motherName,
-              mother_name: motherName,
+              ...(preservedName ? { full_name: preservedName, mother_name: preservedName } : {}),
               baby_name: babyName || existing.user_metadata?.baby_name,
               verified_buyer: true,
               subscription_status: 'trial',
@@ -168,9 +175,9 @@ Deno.serve(async (req) => {
           await supabaseAdmin.from('profiles').upsert({
             id: existing.id,
             email: email,
-            full_name: motherName,
-            mother_name: motherName,
-            baby_name: babyName || null,
+            full_name: preservedName ?? '',
+            ...(preservedName ? { mother_name: preservedName } : {}),
+            ...(babyName ? { baby_name: babyName } : {}),
             subscription_plan: 'trial',
             subscription_expires_at: expiresAt,
             is_vip: true,
@@ -189,8 +196,7 @@ Deno.serve(async (req) => {
             password: tempPassword,
             email_confirm: true,
             user_metadata: {
-              full_name: motherName,
-              mother_name: motherName,
+              ...(realProfileName ? { full_name: realProfileName, mother_name: realProfileName } : {}),
               baby_name: babyName || undefined,
               verified_buyer: true,
               subscription_status: 'trial',
@@ -208,8 +214,8 @@ Deno.serve(async (req) => {
           await supabaseAdmin.from('profiles').upsert({
             id: targetId,
             email: email,
-            full_name: motherName,
-            mother_name: motherName,
+            full_name: realProfileName ?? '',
+            mother_name: realProfileName,
             baby_name: babyName || null,
             subscription_plan: 'trial',
             subscription_expires_at: expiresAt,
@@ -332,9 +338,13 @@ Deno.serve(async (req) => {
 
         if (!previewOnly) {
           const existing = await findUserByEmail(supabaseAdmin, email);
+          const realProfileName = cleanRealName(motherName);
+          const resolvedProfileName = existing
+            ? (realProfileName ?? cleanRealName(existing.user_metadata?.full_name) ?? cleanRealName(existing.user_metadata?.mother_name))
+            : realProfileName;
+
           const userMeta = {
-            full_name: motherName,
-            mother_name: motherName,
+            ...(resolvedProfileName ? { full_name: resolvedProfileName, mother_name: resolvedProfileName } : {}),
             verified_buyer: true,
             subscription_status: 'active',
             subscription_plan: 'annual',
@@ -372,8 +382,8 @@ Deno.serve(async (req) => {
           const { error: profileUpsertError } = await supabaseAdmin.from('profiles').upsert({
             id: targetId,
             email: email,
-            full_name: motherName,
-            mother_name: motherName,
+            full_name: resolvedProfileName ?? '',
+            mother_name: resolvedProfileName,
             subscription_plan: 'annual',
             subscription_expires_at: expiresAt,
             is_vip: false,

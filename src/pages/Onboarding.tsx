@@ -6,16 +6,12 @@ import { toast } from "sonner";
 import { DietaryTag } from "@/hooks/useDietaryPreferences";
 import { generateInitialMealPlan } from "@/utils/mealPlanGenerator";
 import { useBabyProfiles } from "@/contexts/BabyProfileContext";
+import { isPlaceholderMotherName, MASTER_SUPER_ADMINS, needsOnboarding } from "@/utils/onboardingUtils";
 
 import OnboardingProgress from "@/components/onboarding/OnboardingProgress";
 import StepProfileBasics from "@/components/onboarding/steps/StepProfileBasics";
 import StepWelcome from "@/components/onboarding/steps/StepWelcome";
 import { DEFAULT_REMINDERS } from "@/components/onboarding/steps/StepReminders";
-
-const MASTER_SUPER_ADMINS = [
-  'octaviomoiane2007@gmail.com',
-  'savide242@gmail.com',
-];
 
 // Streamlined: 2 steps only — Basics + Welcome
 const TOTAL_STEPS = 2;
@@ -60,25 +56,18 @@ const Onboarding = () => {
           .eq('id', user.id)
           .maybeSingle();
 
-        // Check if user already has babies stored in localStorage or bio
-        let hasBabiesInCache = false;
-        try {
-          const raw = localStorage.getItem(`babybites_babies_${user.id}`);
-          if (raw) {
-            const parsed = JSON.parse(raw);
-            if (Array.isArray(parsed) && parsed.length > 0) hasBabiesInCache = true;
-          }
-        } catch {
-          // ignore
-        }
+        const effectiveMother = profile?.mother_name || user.user_metadata?.mother_name || user.user_metadata?.full_name;
+        const effectiveBaby = profile?.baby_name || user.user_metadata?.baby_name;
+        const effectiveBirthDate = profile?.baby_birth_date || user.user_metadata?.baby_birth_date;
 
-        // If user already has both mother and baby, skip onboarding!
-        const existingMother = profile?.mother_name || user.user_metadata?.mother_name || user.user_metadata?.full_name;
-        const existingBaby = profile?.baby_name || user.user_metadata?.baby_name;
-        const existingBirthDate = profile?.baby_birth_date || user.user_metadata?.baby_birth_date;
+        const effectiveProfile = {
+          mother_name: effectiveMother,
+          baby_name: effectiveBaby,
+          baby_birth_date: effectiveBirthDate,
+        };
 
-        if (hasBabiesInCache || (existingBaby && existingMother && existingMother !== "User" && existingMother !== "Loving Mother")) {
-          // Mark cached
+        // Only skip onboarding when REAL mother name, baby name, and birth date all exist
+        if (!needsOnboarding(effectiveProfile, email)) {
           try {
             localStorage.setItem(`babybites_onboarded_${user.id}`, 'true');
             localStorage.setItem(`babybites_user_onboarded_${user.id}`, 'true');
@@ -89,16 +78,16 @@ const Onboarding = () => {
           return;
         }
 
-        // Otherwise prefill what we have so user never sees empty inputs if partial data exists
+        // Prefill ONLY genuine user-entered values (never placeholders like "Loving Mom")
         if (isMounted) {
-          if (existingMother && existingMother !== "User" && existingMother !== "Loving Mother") {
-            setMotherName(existingMother);
+          if (effectiveMother && !isPlaceholderMotherName(effectiveMother)) {
+            setMotherName(effectiveMother);
           }
-          if (existingBaby && existingBaby !== "My Baby") {
-            setBabyName(existingBaby);
+          if (effectiveBaby && effectiveBaby.trim().toLowerCase() !== "my baby") {
+            setBabyName(effectiveBaby);
           }
-          if (existingBirthDate) {
-            setBirthDateStr(existingBirthDate.split('T')[0]);
+          if (effectiveBirthDate) {
+            setBirthDateStr(effectiveBirthDate.split('T')[0]);
           }
         }
       } catch (e) {
@@ -142,21 +131,17 @@ const Onboarding = () => {
       // Detect user timezone
       const detectedTimezone = Intl.DateTimeFormat().resolvedOptions().timeZone;
 
-      // Get full_name from metadata or use mother_name
-      const fullName =
-        session.user.user_metadata?.full_name ||
-        session.user.user_metadata?.name ||
-        motherName.trim() ||
-        "Parent";
+      const trimmedMother = motherName.trim();
+      const trimmedBaby = babyName.trim();
 
-      // Save profile — only columns that actually exist in the DB
+      // Save profile — always replace placeholder names with mother's real name
       const { error: profileError } = await supabase
         .from('profiles')
         .upsert({
           id: session.user.id,
-          full_name: fullName,
-          mother_name: motherName.trim(),
-          baby_name: babyName.trim(),
+          full_name: trimmedMother,
+          mother_name: trimmedMother,
+          baby_name: trimmedBaby,
           baby_birth_date: birthDateStr || null,
           timezone: detectedTimezone,
           updated_at: new Date().toISOString(),
@@ -168,9 +153,9 @@ const Onboarding = () => {
       try {
         await supabase.auth.updateUser({
           data: {
-            full_name: fullName,
-            mother_name: motherName.trim(),
-            baby_name: babyName.trim(),
+            full_name: trimmedMother,
+            mother_name: trimmedMother,
+            baby_name: trimmedBaby,
             baby_birth_date: birthDateStr || null,
             onboarding_completed: true,
           }

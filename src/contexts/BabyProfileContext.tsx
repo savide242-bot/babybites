@@ -56,6 +56,8 @@ export const BabyProfileProvider: React.FC<{ children: React.ReactNode }> = ({ c
         console.warn("Failed reading local baby profiles:", e);
       }
 
+      let hasRealCloudBabies = false;
+
       // If user is logged in, sync with Supabase profiles
       if (user) {
         const { data: profile } = await supabase
@@ -82,15 +84,15 @@ export const BabyProfileProvider: React.FC<{ children: React.ReactNode }> = ({ c
 
           if (cloudBabies.length > 0) {
             loadedBabies = cloudBabies;
+            hasRealCloudBabies = true;
             if (cloudActiveId) savedActiveId = cloudActiveId;
-          } else if (loadedBabies.length === 0) {
-            // First time migration: if single baby exists in profiles, create primary baby
-            const primaryName = profile.baby_name || "My Baby";
+          } else if (profile.baby_name && profile.baby_name.trim() && profile.baby_name.trim().toLowerCase() !== "my baby") {
+            hasRealCloudBabies = true;
             const primaryBirth = profile.baby_birth_date || new Date().toISOString().split("T")[0];
             loadedBabies = [
               {
                 id: "baby-primary",
-                name: primaryName,
+                name: profile.baby_name,
                 birthDate: primaryBirth,
                 gender: "other",
                 avatarEmoji: "👶",
@@ -103,7 +105,7 @@ export const BabyProfileProvider: React.FC<{ children: React.ReactNode }> = ({ c
         }
       }
 
-      // Fallback if empty (e.g. guest or new user)
+      // In-memory fallback if empty (NEVER persist fake "My Baby" to localStorage before onboarding!)
       if (loadedBabies.length === 0) {
         loadedBabies = [
           {
@@ -126,12 +128,20 @@ export const BabyProfileProvider: React.FC<{ children: React.ReactNode }> = ({ c
       setBabies(loadedBabies);
       setActiveBabyId(validActiveId);
 
-      // Save to localStorage
-      try {
-        localStorage.setItem(localListKey, JSON.stringify(loadedBabies));
-        if (validActiveId) localStorage.setItem(localActiveKey, validActiveId);
-      } catch {
-        // Ignore
+      // Save ONLY real baby profiles to localStorage so onboarding is never bypassed by placeholder data
+      if (hasRealCloudBabies) {
+        try {
+          localStorage.setItem(localListKey, JSON.stringify(loadedBabies));
+          if (validActiveId) localStorage.setItem(localActiveKey, validActiveId);
+        } catch {
+          // Ignore
+        }
+      } else {
+        try {
+          localStorage.removeItem(localListKey);
+        } catch {
+          // Ignore
+        }
       }
     } catch (err) {
       console.error("Error loading baby profiles:", err);

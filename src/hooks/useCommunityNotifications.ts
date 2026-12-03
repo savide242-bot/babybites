@@ -9,20 +9,49 @@ export interface CommunityNotificationSummary {
   unreadDms: number;
 }
 
-const LAST_SEEN_PREFIX = "babybites_community_last_seen_v1_";
+const LAST_SEEN_PREFIX = "babybites_community_last_seen_v2_";
 const SYNC_EVENT = "babybites:community_notifications_updated";
 
-function getLastSeenIso(uid: string, fallbackCreatedAt?: string): string {
+// Module-level timestamp map so multiple hook instances share the newest seen timestamp immediately
+const moduleLastSeenMap: Record<string, string> = {};
+
+function maxIso(a?: string | null, b?: string | null): string | null {
+  if (!a) return b || null;
+  if (!b) return a;
+  return new Date(a).getTime() >= new Date(b).getTime() ? a : b;
+}
+
+async function resolveLastSeenIso(uid: string, cloudSeen?: string | null): Promise<string> {
   const key = `${LAST_SEEN_PREFIX}${uid}`;
+  let localVal: string | null = null;
   try {
-    const saved = localStorage.getItem(key);
-    if (saved) return saved;
-    const initial = fallbackCreatedAt || new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString();
-    localStorage.setItem(key, initial);
-    return initial;
+    localVal = localStorage.getItem(key);
   } catch {
-    return new Date(Date.now() - 24 * 60 * 60 * 1000).toISOString();
+    localVal = null;
   }
+
+  const latest = maxIso(maxIso(moduleLastSeenMap[uid], localVal), cloudSeen);
+  if (latest) {
+    moduleLastSeenMap[uid] = latest;
+    try {
+      localStorage.setItem(key, latest);
+    } catch {}
+    return latest;
+  }
+
+  // First time tracking for this user: start from NOW so historical posts she already saw do NOT show as unread!
+  const nowIso = new Date().toISOString();
+  moduleLastSeenMap[uid] = nowIso;
+  try {
+    localStorage.setItem(key, nowIso);
+  } catch {}
+  // Persist to user_metadata silently so cross-device logins share this baseline
+  try {
+    await supabase.auth.updateUser({
+      data: { community_last_seen_at: nowIso },
+    });
+  } catch {}
+  return nowIso;
 }
 
 export function useCommunityNotifications() {
@@ -44,7 +73,26 @@ export function useCommunityNotifications() {
         return;
       }
 
-      const lastSeen = getLastSeenIso(user.id, user.created_at);
+      // If the user is currently looking at the Community page, interactions are already being seen in real time
+      if (typeof window !== "undefined" && window.location.pathname.startsWith("/community")) {
+        const nowIso = new Date().toISOString();
+        moduleLastSeenMap[user.id] = nowIso;
+        try {
+          localStorage.setItem(`${LAST_SEEN_PREFIX}${user.id}`, nowIso);
+        } catch {}
+        setUnreadCount(0);
+        setSummary({
+          newPosts: 0,
+          newStories: 0,
+          newComments: 0,
+          newLikes: 0,
+          unreadDms: 0,
+        });
+        return;
+      }
+
+      const cloudSeen = (user.user_metadata?.community_last_seen_at as string | undefined) || null;
+      const lastSeen = await resolveLastSeenIso(user.id, cloudSeen);
       const nowIso = new Date().toISOString();
 
       // Fetch user's own post IDs so we can count comments & likes on their posts
@@ -121,30 +169,30 @@ export function useCommunityNotifications() {
       const user = session?.user;
       if (!user) return;
 
-      const key = `${LAST_SEEN_PREFIX}${user.id}`;
-      localStorage.setItem(key, new Date().toISOString());
+      const nowIso = new Date().toISOString();
+      moduleLastSeenMap[user.id] = nowIso;
+      try {
+        localStorage.setItem(`${LAST_SEEN_PREFIX}${user.id}`, nowIso);
+      } catch {}
 
-      // Keep unreadCount synced immediately across Header, BottomNavigation, and Community
-      setSummary((prev) => ({
+      setSummary({
         newPosts: 0,
         newStories: 0,
         newComments: 0,
         newLikes: 0,
-        unreadDms: prev.unreadDms,
-      }));
-      setUnreadCount((prevCount) => {
-        void prevCount;
-        return 0;
+        unreadDms: 0,
       });
+      setUnreadCount(0);
       window.dispatchEvent(new CustomEvent(SYNC_EVENT));
-      // Re-fetch so any truly unread DMs remain accurately counted if not opened yet
-      setTimeout(() => {
-        refresh();
-      }, 250);
+
+      // Persist cross-device in user_metadata
+      await supabase.auth.updateUser({
+        data: { community_last_seen_at: nowIso },
+      });
     } catch (err) {
       console.warn("Could not mark community notifications read:", err);
     }
-  }, [refresh]);
+  }, []);
 
   useEffect(() => {
     refresh();

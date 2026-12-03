@@ -7,6 +7,7 @@ import { Mail, Lock, Loader2, Heart, Star, Users, ShieldCheck, Eye, EyeOff, Info
 import { z } from "zod";
 import FormInput from "@/components/auth/FormInput";
 import ForgotPasswordModal from "@/components/auth/ForgotPasswordModal";
+import { needsOnboarding } from "@/utils/onboardingUtils";
 import {
   Dialog,
   DialogContent,
@@ -39,11 +40,11 @@ export const Auth = () => {
         if (session) {
           const { data: profile } = await supabase
             .from("profiles")
-            .select("mother_name, baby_name")
+            .select("mother_name, baby_name, baby_birth_date")
             .eq("id", session.user.id)
             .maybeSingle();
 
-          if (!profile?.mother_name || !profile?.baby_name) {
+          if (needsOnboarding(profile, session.user.email)) {
             navigate("/onboarding", { replace: true });
           } else {
             navigate("/", { replace: true });
@@ -63,11 +64,11 @@ export const Auth = () => {
       if (event === "SIGNED_IN" && session) {
         const { data: profile } = await supabase
           .from("profiles")
-          .select("mother_name, baby_name")
+          .select("mother_name, baby_name, baby_birth_date")
           .eq("id", session.user.id)
           .maybeSingle();
 
-        if (!profile?.mother_name || !profile?.baby_name) {
+        if (needsOnboarding(profile, session.user.email)) {
           navigate("/onboarding", { replace: true });
         } else {
           navigate("/", { replace: true });

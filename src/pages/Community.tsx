@@ -273,6 +273,7 @@ export const Community: React.FC = () => {
         { event: "*", schema: "public", table: "forum_posts" },
         () => {
           fetchSupabasePosts(resolvedUser);
+          markAllAsRead();
         }
       )
       .on(
