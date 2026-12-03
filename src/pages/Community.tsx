@@ -22,6 +22,7 @@ import {
   getDeletedPostIds, 
   deletePostGlobally 
 } from "@/services/communityService";
+import { useCommunityNotifications } from "@/hooks/useCommunityNotifications";
 
 export interface Post {
   id: string;
@@ -101,20 +102,17 @@ export const renderAuthorAvatar = (name: string, avatarUrl?: string, className =
 const SAMPLE_COMMUNITY_POSTS: Post[] = [];
 
 const COMMENTS_STORAGE_KEY = "babybites_community_comments_v3";
-const FOLLOWS_STORAGE_KEY = "babybites_followed_moms_v3";
-const FOLLOWERS_COUNT_STORAGE_KEY = "babybites_author_followers_v1";
+const FOLLOWS_STORAGE_KEY = "babybites_followed_moms_v4";
+const FOLLOWERS_COUNT_STORAGE_KEY = "babybites_author_followers_v2";
+
+const UUID_REGEX = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 const INITIAL_AUTHOR_FOLLOWERS: Record<string, number> = {
   "Emily Harter": 524,
-  "Dr. Jessica BLW": 412,
-  "Sarah Jenkins": 189,
-  "Maria Silva": 96,
-  "Chloe Adams": 67,
-  "Sophie's Mom": 348,
-  "Loving Mom": 42,
 };
 
 export const Community: React.FC = () => {
+  const { unreadCount: communityUnread, summary: notificationSummary, markAllAsRead } = useCommunityNotifications();
   const [currentUserEmail, setCurrentUserEmail] = useState<string | null>(null);
   const [currentUserId, setCurrentUserId] = useState<string>("guest");
   const [currentUserName, setCurrentUserName] = useState<string>(() => {
@@ -178,7 +176,7 @@ export const Community: React.FC = () => {
     profile: MotherProfileData | null;
   }>({ open: false, profile: null });
 
-  // Follow system
+  // Follow system (real Supabase community_follows backed, starting at 0 for every real mother)
   const [followedMoms, setFollowedMoms] = useState<Record<string, boolean>>(() => {
     try {
       const saved = localStorage.getItem(FOLLOWS_STORAGE_KEY);
@@ -193,7 +191,7 @@ export const Community: React.FC = () => {
       const saved = localStorage.getItem(FOLLOWERS_COUNT_STORAGE_KEY);
       if (saved) return { ...INITIAL_AUTHOR_FOLLOWERS, ...JSON.parse(saved) };
     } catch {}
-    return INITIAL_AUTHOR_FOLLOWERS;
+    return { ...INITIAL_AUTHOR_FOLLOWERS };
   });
 
   // Comments state
@@ -252,8 +250,14 @@ export const Community: React.FC = () => {
           }
         }
 
-        // Fetch Supabase posts with resolved user info
-        await fetchSupabasePosts(resolvedUser);
+        // Fetch Supabase posts with resolved user info & real follow counts
+        await Promise.all([
+          fetchSupabasePosts(resolvedUser),
+          fetchFollowsState(uid),
+        ]);
+
+        // Clear non-DM community notification counters once the user visits the feed
+        await markAllAsRead();
       } catch (err) {
         console.error("Auth init error:", err);
         setIsLoadingFeed(false);
@@ -261,7 +265,7 @@ export const Community: React.FC = () => {
     };
     initAuth();
 
-    // Real-time subscription so new posts created by any mother appear for all users
+    // Real-time subscription so new posts & follow updates sync for all users
     const channel = supabase
       .channel("community_forum_posts_sync")
       .on(
@@ -269,6 +273,15 @@ export const Community: React.FC = () => {
         { event: "*", schema: "public", table: "forum_posts" },
         () => {
           fetchSupabasePosts(resolvedUser);
+        }
+      )
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "community_follows" },
+        () => {
+          if (resolvedUser.id && resolvedUser.id !== "guest") {
+            fetchFollowsState(resolvedUser.id);
+          }
         }
       )
       .subscribe();
@@ -508,49 +521,125 @@ export const Community: React.FC = () => {
     }
   };
 
-  const handleToggleFollow = (authorName: string) => {
-    if (!authorName) return;
-    setFollowedMoms((prev) => {
-      const isCurrentlyFollowing = !prev[authorName];
-      const nextState = !isCurrentlyFollowing;
-      const updated = { ...prev, [authorName]: nextState };
+  const getFollowKey = (targetUserId?: string, authorName?: string): string => {
+    if (targetUserId && UUID_REGEX.test(targetUserId)) return targetUserId;
+    return authorName || "";
+  };
 
-      // Update follower count immediately!
-      setAuthorFollowers((prevCounts) => {
-        const defaultCount = authorName.toLowerCase().includes("emily") ? 524 : (INITIAL_AUTHOR_FOLLOWERS[authorName] ?? 18);
-        const currentCount = prevCounts[authorName] ?? defaultCount;
-        const newCount = nextState ? currentCount + 1 : Math.max(0, currentCount - 1);
-        const updatedCounts = { ...prevCounts, [authorName]: newCount };
-        try {
-          localStorage.setItem(FOLLOWERS_COUNT_STORAGE_KEY, JSON.stringify(updatedCounts));
-        } catch {}
+  const getFollowersCount = (targetUserId?: string, authorName?: string): number => {
+    if (targetUserId && UUID_REGEX.test(targetUserId) && authorFollowers[targetUserId] !== undefined) {
+      return authorFollowers[targetUserId];
+    }
+    if (authorName && authorFollowers[authorName] !== undefined) {
+      return authorFollowers[authorName];
+    }
+    return authorName?.toLowerCase().includes("emily") ? 524 : 0;
+  };
 
-        // Keep profile modal in sync live if it's currently open for this author
-        setProfileModalState((modalPrev) => {
-          if (!modalPrev.open || !modalPrev.profile) return modalPrev;
-          const isTarget = modalPrev.profile.name === authorName ||
-                           (authorName.toLowerCase().includes("emily") && modalPrev.profile.name.toLowerCase().includes("emily"));
-          if (!isTarget) return modalPrev;
-          return {
-            ...modalPrev,
-            profile: {
-              ...modalPrev.profile,
-              isFollowing: nextState,
-              followersCount: newCount,
-            },
-          };
-        });
+  const fetchFollowsState = async (uid: string) => {
+    try {
+      const { data: rows, error } = await supabase
+        .from("community_follows")
+        .select("follower_id, following_id");
 
-        return updatedCounts;
+      if (error || !rows) return;
+
+      const countsByUser: Record<string, number> = { ...INITIAL_AUTHOR_FOLLOWERS };
+      const myFollows: Record<string, boolean> = {};
+
+      rows.forEach((row: any) => {
+        if (row.following_id) {
+          countsByUser[row.following_id] = (countsByUser[row.following_id] || 0) + 1;
+          if (uid && uid !== "guest" && row.follower_id === uid) {
+            myFollows[row.following_id] = true;
+          }
+        }
       });
 
-      if (nextState) {
-        toast.success(`You are now following ${authorName}! (+1 follower) 🌸`);
-      } else {
-        toast.info(`Unfollowed ${authorName}`);
-      }
-      return updated;
+      setFollowedMoms(myFollows);
+      setAuthorFollowers(countsByUser);
+      try {
+        localStorage.setItem(FOLLOWS_STORAGE_KEY, JSON.stringify(myFollows));
+        localStorage.setItem(FOLLOWERS_COUNT_STORAGE_KEY, JSON.stringify(countsByUser));
+      } catch {}
+    } catch (err) {
+      console.warn("Could not fetch community follows:", err);
+    }
+  };
+
+  const handleToggleFollow = async (targetUserId: string | undefined, authorName: string) => {
+    const followKey = getFollowKey(targetUserId, authorName);
+    if (!followKey) return;
+
+    // Never allow following yourself
+    if (currentUserId && currentUserId !== "guest" && targetUserId === currentUserId) {
+      return;
+    }
+
+    const isCurrentlyFollowing = !!followedMoms[followKey];
+    const nextState = !isCurrentlyFollowing;
+    const currentCount = getFollowersCount(targetUserId, authorName);
+    const nextCount = nextState ? currentCount + 1 : Math.max(0, currentCount - 1);
+
+    // Clean, non-nested top-level React state updates (safe under StrictMode)
+    const updatedFollows = { ...followedMoms, [followKey]: nextState };
+    const updatedCounts = { ...authorFollowers, [followKey]: nextCount };
+
+    setFollowedMoms(updatedFollows);
+    setAuthorFollowers(updatedCounts);
+
+    try {
+      localStorage.setItem(FOLLOWS_STORAGE_KEY, JSON.stringify(updatedFollows));
+      localStorage.setItem(FOLLOWERS_COUNT_STORAGE_KEY, JSON.stringify(updatedCounts));
+    } catch {}
+
+    // Keep profile modal in sync live if open
+    setProfileModalState((modalPrev) => {
+      if (!modalPrev.open || !modalPrev.profile) return modalPrev;
+      const isTarget =
+        (targetUserId && modalPrev.profile.id === targetUserId) ||
+        modalPrev.profile.name === authorName;
+      if (!isTarget) return modalPrev;
+      return {
+        ...modalPrev,
+        profile: {
+          ...modalPrev.profile,
+          isFollowing: nextState,
+          followersCount: nextCount,
+        },
+      };
     });
+
+    if (nextState) {
+      toast.success(`You are now following ${authorName || "this mom"}! 🌸`);
+    } else {
+      toast.info(`Unfollowed ${authorName || "this mom"}`);
+    }
+
+    // Persist in Supabase community_follows when target has a real user UUID
+    if (currentUserId && currentUserId !== "guest" && targetUserId && UUID_REGEX.test(targetUserId)) {
+      try {
+        if (nextState) {
+          const { error } = await supabase
+            .from("community_follows")
+            .upsert(
+              { follower_id: currentUserId, following_id: targetUserId },
+              { onConflict: "follower_id,following_id" }
+            );
+          if (error) console.warn("Follow insert error:", error);
+        } else {
+          const { error } = await supabase
+            .from("community_follows")
+            .delete()
+            .eq("follower_id", currentUserId)
+            .eq("following_id", targetUserId);
+          if (error) console.warn("Unfollow delete error:", error);
+        }
+        await fetchFollowsState(currentUserId);
+      } catch (err) {
+        console.warn("Community follow sync error:", err);
+      }
+    }
   };
 
   const handleToggleSave = (postId: string) => {
@@ -659,13 +748,22 @@ export const Community: React.FC = () => {
     }
   };
 
-  const handleOpenMotherProfile = (authorName: string, isCurrentUser = false) => {
-    const isSelf = isCurrentUser || authorName === currentUserName || authorName === "You" || authorName === "You (Mom)" || authorName === "Loving Mom";
-    const userPosts = posts.filter((p) => 
-      isSelf 
-        ? (p.user_id === currentUserId || p.author_name === currentUserName || p.author_name === "You" || p.author_name === "You (Mom)") 
-        : (p.author_name === authorName)
-    );
+  const handleOpenMotherProfile = (authorName: string, isCurrentUser = false, authorUserId?: string) => {
+    const isSelf =
+      isCurrentUser ||
+      Boolean(authorUserId && currentUserId && currentUserId !== "guest" && authorUserId === currentUserId) ||
+      (!authorUserId && (authorName === currentUserName || authorName === "You" || authorName === "You (Mom)"));
+
+    const userPosts = posts.filter((p) => {
+      if (isSelf) {
+        return p.user_id === currentUserId || p.author_name === currentUserName || p.author_name === "You" || p.author_name === "You (Mom)";
+      }
+      if (authorUserId && UUID_REGEX.test(authorUserId)) {
+        return p.user_id === authorUserId;
+      }
+      return p.author_name === authorName;
+    });
+
     const isEmily = authorName.toLowerCase().includes("emily") || authorName.toLowerCase().includes("harter");
     const isAuthorAdmin = (isSelf && isAdminUser) || authorName.toLowerCase().includes("admin") || isEmily;
     let userPinnedBadges = isAuthorAdmin 
@@ -679,9 +777,19 @@ export const Community: React.FC = () => {
       } catch {}
     }
 
-    // Synchronize follower count with authorFollowers:
-    const followers = authorFollowers[authorName] ?? (isEmily ? 524 : (INITIAL_AUTHOR_FOLLOWERS[authorName] ?? 0));
-    const following = isEmily ? 12 : (isSelf ? Object.keys(followedMoms).length : 0);
+    const targetId = isSelf
+      ? currentUserId
+      : (authorUserId && UUID_REGEX.test(authorUserId))
+      ? authorUserId
+      : (isEmily ? "emily-harter" : authorName.toLowerCase().replace(/\s+/g, "-"));
+
+    const followKey = getFollowKey(targetId, authorName);
+    const followers = isSelf
+      ? getFollowersCount(currentUserId, currentUserName)
+      : getFollowersCount(targetId, authorName);
+    const following = isEmily
+      ? 12
+      : (isSelf ? Object.values(followedMoms).filter(Boolean).length : 0);
 
     let storedBio = "";
     if (isSelf) {
@@ -693,13 +801,13 @@ export const Community: React.FC = () => {
     const cleanBaby = (currentUserBaby || "").replace(/^mom\s+of\s+/i, "").trim() || "Baby";
 
     const profileData: MotherProfileData = {
-      id: isSelf ? currentUserId : (isEmily ? "emily-harter" : authorName.toLowerCase().replace(/\s+/g, "-")),
+      id: targetId,
       name: isSelf ? currentUserName : (isEmily ? "Emily Harter" : authorName),
       babyName: isSelf ? cleanBaby : (isEmily ? "Sophie" : "Baby"),
       babyAge: isSelf ? "" : (isEmily ? "10 months" : "8 months"),
       avatar: isSelf
         ? currentUserAvatar
-        : (isEmily ? "" : (authorName === currentUserName ? currentUserAvatar : "")),
+        : (userPosts[0]?.author_avatar || ""),
       bio: isSelf
         ? (storedBio ? storedBio.slice(0, 50) : "Loving mom on BabyBites! 🥑✨")
         : (isEmily ? "Mom of Sophie • Pediatric Nutritionist & BLW guide!" : "Loving mother exploring the magic of weaning!"),
@@ -720,7 +828,7 @@ export const Community: React.FC = () => {
       pinnedBadges: userPinnedBadges,
       isAdmin: isAuthorAdmin,
       isCurrentUser: isSelf,
-      isFollowing: isSelf ? false : !!followedMoms[authorName],
+      isFollowing: isSelf ? false : !!followedMoms[followKey],
     };
     setProfileModalState({ open: true, profile: profileData });
   };
@@ -751,12 +859,29 @@ export const Community: React.FC = () => {
 
           {/* Activity / Notifications (Heart) */}
           <button
-            onClick={() => toast.info("Your BabyGram notifications are active! When moms like or comment on your posts, you'll see alerts here. 💕")}
+            onClick={async () => {
+              const parts: string[] = [];
+              if (notificationSummary.newPosts > 0) parts.push(`${notificationSummary.newPosts} new post(s)`);
+              if (notificationSummary.newStories > 0) parts.push(`${notificationSummary.newStories} new story(s)`);
+              if (notificationSummary.newComments > 0) parts.push(`${notificationSummary.newComments} comment(s)`);
+              if (notificationSummary.newLikes > 0) parts.push(`${notificationSummary.newLikes} like(s)`);
+              if (notificationSummary.unreadDms > 0) parts.push(`${notificationSummary.unreadDms} unread message(s)`);
+              await markAllAsRead();
+              toast.info(
+                parts.length > 0
+                  ? `Community updates: ${parts.join(", ")} 💕`
+                  : "You're all caught up! When moms post, like, or comment, alerts appear here. 💕"
+              );
+            }}
             title="Activity Notifications"
             className="w-9 h-9 rounded-full bg-white dark:bg-stone-800/90 border border-[#EBE8DF] dark:border-stone-700/60 text-gray-700 dark:text-stone-300 hover:text-rose-500 dark:hover:text-rose-400 flex items-center justify-center relative shadow-xs transition-transform hover:scale-105"
           >
             <Heart className="w-4 h-4" />
-            <span className="absolute top-1 right-1 w-2 h-2 rounded-full bg-rose-500 ring-2 ring-white dark:ring-stone-900 animate-pulse" />
+            {communityUnread > 0 && (
+              <span className="absolute -top-1 -right-1 min-w-[17px] h-[17px] px-1 rounded-full bg-rose-500 text-white text-[9px] font-extrabold leading-none flex items-center justify-center ring-2 ring-white dark:ring-stone-900">
+                {communityUnread > 99 ? "99+" : communityUnread}
+              </span>
+            )}
           </button>
 
           {/* Direct Messages (DMs) Button - Opens Inbox */}
@@ -871,14 +996,13 @@ export const Community: React.FC = () => {
             const hasMedia = (post.image_urls && post.image_urls.length > 0) || !!post.video_url;
             const isVideo = post.media_type === "video";
             const mediaSrc = (post.image_urls && post.image_urls[0]) || post.video_url || null;
-            const isFollowing = !!followedMoms[post.author_name || ""];
+            const followKey = getFollowKey(post.user_id, post.author_name);
+            const isFollowing = !!followedMoms[followKey];
+            const followersCount = getFollowersCount(post.user_id, post.author_name);
             const isHeartPopping = !!heartPops[post.id];
             const isOwnPost = Boolean(
               (currentUserId && currentUserId !== "guest" && post.user_id === currentUserId) ||
-              post.author_name === currentUserName ||
-              post.author_name === "You" ||
-              post.author_name === "You (Mom)" ||
-              post.author_name === "Loving Mom"
+              (!post.user_id && (post.author_name === currentUserName || post.author_name === "You" || post.author_name === "You (Mom)"))
             );
             const canDelete = isAdminUser || isOwnPost;
 
@@ -891,7 +1015,7 @@ export const Community: React.FC = () => {
                 <div className="p-3 sm:p-4 flex items-center justify-between">
                   <div
                     className="flex items-center gap-3 cursor-pointer"
-                    onClick={() => handleOpenMotherProfile(post.author_name, isOwnPost)}
+                    onClick={() => handleOpenMotherProfile(post.author_name, isOwnPost, post.user_id)}
                   >
                     {/* Avatar with authentic Instagram gradient ring */}
                     <div className="w-10 h-10 rounded-full p-[2px] bg-gradient-to-tr from-[#F59E0B] via-[#E1306C] to-[#833AB4] shrink-0 overflow-hidden flex items-center justify-center">
@@ -908,7 +1032,7 @@ export const Community: React.FC = () => {
                           {post.author_baby}
                         </span>
                         <span className="text-[10px] bg-stone-100 dark:bg-stone-800 text-stone-600 dark:text-stone-300 px-2 py-0.5 rounded-full font-medium">
-                          {(authorFollowers[post.author_name] ?? 18).toLocaleString()} followers
+                          {followersCount.toLocaleString()} {followersCount === 1 ? "follower" : "followers"}
                         </span>
                       </div>
                       <span className="text-[10px] text-gray-400 dark:text-stone-500">
@@ -927,7 +1051,7 @@ export const Community: React.FC = () => {
                     {!isOwnPost && (
                       <Button
                         size="sm"
-                        onClick={() => handleToggleFollow(post.author_name || "")}
+                        onClick={() => handleToggleFollow(post.user_id, post.author_name || "")}
                         className={`rounded-full h-7 px-3 text-[11px] font-bold transition-all shadow-xs active:scale-95 cursor-pointer ${
                           isFollowing
                             ? "bg-[#FAF7F0] border border-[#E8E1D3] text-[#1E5E3A] hover:bg-[#F5F0E6]"
@@ -1251,7 +1375,11 @@ export const Community: React.FC = () => {
         isOpen={profileModalState.open}
         onClose={() => setProfileModalState({ open: false, profile: null })}
         profile={profileModalState.profile}
-        onToggleFollow={(name) => handleToggleFollow(name)}
+        onToggleFollow={() => {
+          if (profileModalState.profile) {
+            handleToggleFollow(profileModalState.profile.id, profileModalState.profile.name);
+          }
+        }}
         onOpenDM={(mom) => {
           setTargetDMMom(mom);
           setIsDMOpen(true);

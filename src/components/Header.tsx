@@ -28,11 +28,13 @@ import {
 } from "@/components/ui/sheet";
 import appLogo from "@/assets/logo.png";
 import { ThemeToggle } from "@/components/ThemeToggle";
+import { useCommunityNotifications } from "@/hooks/useCommunityNotifications";
 
 export const Header = () => {
   const location = useLocation();
   const navigate = useNavigate();
   const [sheetOpen, setSheetOpen] = useState(false);
+  const { unreadCount } = useCommunityNotifications();
 
   const handleLogout = async () => {
     setSheetOpen(false);
@@ -93,10 +95,18 @@ export const Header = () => {
               <Button
                 variant="ghost"
                 size="icon"
-                className="w-9 h-9 rounded-full bg-white dark:bg-stone-800/90 border border-[#EBE8DF] dark:border-stone-700/60 hover:bg-white dark:hover:bg-stone-800 hover:text-forest dark:hover:text-emerald-400 transition-colors shadow-2xs"
+                className="relative w-9 h-9 rounded-full bg-white dark:bg-stone-800/90 border border-[#EBE8DF] dark:border-stone-700/60 hover:bg-white dark:hover:bg-stone-800 hover:text-forest dark:hover:text-emerald-400 transition-colors shadow-2xs"
                 title="Menu"
               >
                 <Menu className="w-4 h-4 text-stone-700 dark:text-stone-300" />
+                {unreadCount > 0 && (
+                  <span
+                    aria-label={`${unreadCount} community notifications`}
+                    className="absolute -top-1 -right-1 min-w-[18px] h-[18px] px-1 rounded-full bg-rose-500 text-white text-[10px] font-extrabold leading-none flex items-center justify-center ring-2 ring-[#FAF9F5] dark:ring-[#121614] shadow-xs"
+                  >
+                    {unreadCount > 99 ? "99+" : unreadCount}
+                  </span>
+                )}
               </Button>
             </SheetTrigger>
             <SheetContent side="right" className="w-80 max-w-[85vw] p-0 bg-[#FAF9F5] dark:bg-[#121614] border-l border-[#EBE8DF] dark:border-stone-800 text-stone-900 dark:text-stone-100">
@@ -136,8 +146,13 @@ export const Header = () => {
                             : "text-gray-700 dark:text-stone-300 hover:bg-white dark:hover:bg-stone-800 hover:text-forest dark:hover:text-emerald-400"
                         }`}
                       >
-                        <Icon className="w-4 h-4" />
-                        <span>{item.label}</span>
+                        <Icon className="w-4 h-4 shrink-0" />
+                        <span className="flex-1 truncate">{item.label}</span>
+                        {item.to === "/community" && unreadCount > 0 && (
+                          <span className="ml-auto min-w-[20px] h-5 px-1.5 rounded-full bg-rose-500 text-white text-[10px] font-extrabold flex items-center justify-center shadow-2xs">
+                            {unreadCount > 99 ? "99+" : unreadCount}
+                          </span>
+                        )}
                       </Link>
                     );
                   })}

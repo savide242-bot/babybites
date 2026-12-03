@@ -4,6 +4,7 @@ import { cn } from "@/lib/utils";
 import { forwardRef, RefObject, useState } from "react";
 import { useBabyProfiles } from "@/hooks/useBabyProfiles";
 import { BabyQuickSwitcherSheet } from "@/components/baby/BabyQuickSwitcherSheet";
+import { useCommunityNotifications } from "@/hooks/useCommunityNotifications";
 
 interface NavItem {
   to: string;
@@ -30,6 +31,7 @@ const BottomNavigation = forwardRef<HTMLElement, BottomNavigationProps>(
     const location = useLocation();
     const { activeBaby, babies } = useBabyProfiles();
     const [switcherOpen, setSwitcherOpen] = useState(false);
+    const { unreadCount: communityUnread } = useCommunityNotifications();
 
     const isActive = (path: string) => {
       if (path === "/") return location.pathname === "/";
@@ -72,6 +74,11 @@ const BottomNavigation = forwardRef<HTMLElement, BottomNavigationProps>(
                           active && "scale-110 text-[#1E5E3A] dark:text-emerald-400"
                         )}
                       />
+                      {item.to === "/community" && communityUnread > 0 && (
+                        <span className="absolute -top-1.5 -right-2.5 min-w-[17px] h-[17px] px-1 rounded-full bg-rose-500 text-white text-[9px] font-extrabold leading-none flex items-center justify-center ring-2 ring-white dark:ring-[#121614] shadow-xs">
+                          {communityUnread > 99 ? "99+" : communityUnread}
+                        </span>
+                      )}
                     </div>
 
                     <span
