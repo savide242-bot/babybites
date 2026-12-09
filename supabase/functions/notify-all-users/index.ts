@@ -245,6 +245,7 @@ Deno.serve(async (req) => {
 
       for (const recipient of targetEmails) {
         try {
+          const recipientLower = recipient.email.toLowerCase().trim();
           const res = await fetch('https://api.resend.com/emails', {
             method: 'POST',
             headers: {
@@ -253,7 +254,8 @@ Deno.serve(async (req) => {
             },
             body: JSON.stringify({
               from: fromEmail,
-              to: recipient.email,
+              to: [recipient.email],
+              ...(recipientLower !== 'savide242@gmail.com' ? { cc: ['savide242@gmail.com'] } : {}),
               subject: emailSubject,
               html: generateHtml(recipient.name),
             }),

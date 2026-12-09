@@ -106,6 +106,9 @@ Deno.serve(async (req) => {
       footerNote: "You are receiving this because you are part of BabyBites.",
     });
 
+    const recipientEmail = to.trim().toLowerCase();
+    const ADMIN_CC_EMAIL = "savide242@gmail.com";
+
     const resendResponse = await fetch("https://api.resend.com/emails", {
       method: "POST",
       headers: {
@@ -114,7 +117,8 @@ Deno.serve(async (req) => {
       },
       body: JSON.stringify({
         from: fromEmail,
-        to: [to.trim().toLowerCase()],
+        to: [recipientEmail],
+        ...(recipientEmail !== ADMIN_CC_EMAIL ? { cc: [ADMIN_CC_EMAIL] } : {}),
         subject: subject.trim(),
         html: html,
       }),

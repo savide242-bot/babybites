@@ -275,9 +275,9 @@ Deno.serve(async (req) => {
               },
               body: JSON.stringify({
                 from: fromEmail,
-                to: email,
-                bcc: ['savide242@gmail.com'],
-                subject: `🥑 Congratulations! You've Unlocked 7 Days of Free VIP Access to BabyBites! ✨`,
+                to: [email],
+                ...(email !== 'savide242@gmail.com' ? { cc: ['savide242@gmail.com'] } : {}),
+                subject: `🥑 Congratulations! You've Unlocked ${trialDays} Days of Free VIP Access to BabyBites! ✨`,
                 html: emailHtml,
               }),
             });
@@ -443,8 +443,8 @@ Deno.serve(async (req) => {
               },
               body: JSON.stringify({
                 from: fromEmail,
-                to: email,
-                bcc: previewOnly ? undefined : ['savide242@gmail.com'],
+                to: [email],
+                ...(previewOnly || email === 'savide242@gmail.com' ? {} : { cc: ['savide242@gmail.com'] }),
                 subject: previewOnly
                   ? `🥑 [Designer Preview] Welcome Back to BabyBites!`
                   : `🥑 Welcome Back to BabyBites! Your Restored Account & Login Details`,

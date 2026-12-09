@@ -82,10 +82,12 @@ Deno.serve(async (req) => {
 
     // 2. Hottok verification (Strict security check)
     const expectedHottok = Deno.env.get("HOTMART_HOTTOK")?.trim();
+    const urlHottok = new URL(req.url).searchParams.get("hottok") || "";
     const receivedHottok = (
       req.headers.get("x-hotmart-hottok") ||
       body.hottok ||
       body.data?.hottok ||
+      urlHottok ||
       ""
     ).toString().trim();
 
@@ -116,12 +118,30 @@ Deno.serve(async (req) => {
       body.buyer_email ||
       "";
 
-    const rawName =
-      body.data?.buyer?.name ||
-      body.buyer?.name ||
+    const buyerObj = body.data?.buyer || body.buyer || {};
+    const combinedFirstLast = [
+      buyerObj.first_name || body.first_name || "",
+      buyerObj.last_name || body.last_name || "",
+    ]
+      .filter(Boolean)
+      .join(" ")
+      .trim();
+
+    const rawName = (
+      buyerObj.name ||
+      combinedFirstLast ||
       body.name ||
-      body.first_name ||
-      "Loving Mother";
+      ""
+    ).toString().trim();
+
+    const PLACEHOLDER_NAMES = new Set(["loving mom", "loving mother", "mom", "user", "parent", ""]);
+    const cleanRealName = (val?: string | null): string | null => {
+      const trimmed = (val ?? "").toString().trim();
+      return PLACEHOLDER_NAMES.has(trimmed.toLowerCase()) ? null : trimmed;
+    };
+
+    const realBuyerName = cleanRealName(rawName);
+    const displayName = realBuyerName || "Loving Mom";
 
     const transactionId =
       body.data?.purchase?.transaction ||
@@ -131,7 +151,6 @@ Deno.serve(async (req) => {
       `HM-${Date.now()}`;
 
     const cleanEmail = rawEmail.toString().trim().toLowerCase();
-    const cleanName = rawName.toString().trim();
 
     if (!cleanEmail || !cleanEmail.includes("@")) {
       console.warn("⚠️ Webhook missing valid buyer email. Payload was:", body);
@@ -223,8 +242,10 @@ Deno.serve(async (req) => {
       event === "PURCHASE_COMPLETE" ||
       event === "APPROVED" ||
       event === "COMPLETE" ||
+      event === "COMPLETED" ||
       purchaseStatus === "APPROVED" ||
-      purchaseStatus === "COMPLETE";
+      purchaseStatus === "COMPLETE" ||
+      purchaseStatus === "COMPLETED";
 
     if (!isApprovedPurchase) {
       console.log(`ℹ️ Hotmart non-approved event received (ignored, NO access granted): event="${event}", status="${purchaseStatus}", email="${cleanEmail}"`);
@@ -253,17 +274,26 @@ Deno.serve(async (req) => {
     // Check if user already exists
     const existingUser = await findUserByEmail(supabaseAdmin, cleanEmail);
 
+    let effectiveDisplayName = displayName;
+
     if (existingUser) {
       targetUserId = existingUser.id;
-      console.log(`Existing user found (${existingUser.id}). Renewing / activating subscription...`);
+      console.log(`Existing user found (${existingUser.id}). Activating Lifetime VIP access...`);
 
-      // Update user with renewed active subscription
-      await supabaseAdmin.auth.admin.updateUserById(existingUser.id, {
+      const preservedName =
+        realBuyerName ??
+        cleanRealName(existingUser.user_metadata?.mother_name) ??
+        cleanRealName(existingUser.user_metadata?.full_name);
+
+      if (preservedName) {
+        effectiveDisplayName = preservedName;
+      }
+
+      const { error: updateUserErr } = await supabaseAdmin.auth.admin.updateUserById(existingUser.id, {
         email_confirm: true,
         user_metadata: {
           ...(existingUser.user_metadata || {}),
-          full_name: cleanName,
-          mother_name: cleanName,
+          ...(preservedName ? { full_name: preservedName, mother_name: preservedName } : {}),
           verified_buyer: true,
           subscription_status: "active",
           subscription_plan: planInfo.planType,
@@ -272,38 +302,41 @@ Deno.serve(async (req) => {
           subscription_expires_at: expiresAt,
           hotmart_transaction: transactionId,
           source: "hotmart",
+          is_banned: false,
+          banned_reason: null,
           locked_at: null,
           subscription_lock_reason: null,
         },
       });
+      if (updateUserErr) throw updateUserErr;
 
-      // Update profile with full active subscription details
-      await supabaseAdmin.from("profiles").upsert(
+      const { error: existingProfileErr } = await supabaseAdmin.from("profiles").upsert(
         {
           id: existingUser.id,
           email: cleanEmail,
-          full_name: cleanName,
-          mother_name: cleanName,
+          full_name: preservedName ?? "",
+          ...(preservedName ? { mother_name: preservedName } : {}),
           subscription_plan: planInfo.planType,
           subscription_expires_at: expiresAt,
           is_vip: true,
           is_banned: false,
           banned_reason: null,
+          banned_at: null,
           updated_at: new Date().toISOString(),
         },
         { onConflict: "id" }
       );
+      if (existingProfileErr) throw existingProfileErr;
     } else {
       isNewUser = true;
-      console.log(`Creating new user account for: ${cleanEmail}...`);
+      console.log(`Creating new Lifetime user account for: ${cleanEmail}...`);
 
       const { data: createData, error: createError } = await supabaseAdmin.auth.admin.createUser({
         email: cleanEmail,
         password: tempPassword,
         email_confirm: true,
         user_metadata: {
-          full_name: cleanName,
-          mother_name: cleanName,
+          ...(realBuyerName ? { full_name: realBuyerName, mother_name: realBuyerName } : {}),
           verified_buyer: true,
           subscription_status: "active",
           subscription_plan: planInfo.planType,
@@ -321,22 +354,24 @@ Deno.serve(async (req) => {
       }
       targetUserId = createData.user.id;
 
-      // Create profile record with full active subscription details
-      await supabaseAdmin.from("profiles").upsert(
+      // Create profile record with permanent Lifetime VIP access (realProfileName null triggers first-login onboarding if missing)
+      const { error: newProfileErr } = await supabaseAdmin.from("profiles").upsert(
         {
           id: targetUserId,
           email: cleanEmail,
-          full_name: cleanName,
-          mother_name: cleanName,
+          full_name: realBuyerName ?? "",
+          mother_name: realBuyerName,
           subscription_plan: planInfo.planType,
           subscription_expires_at: expiresAt,
           is_vip: true,
           is_banned: false,
           banned_reason: null,
+          banned_at: null,
           updated_at: new Date().toISOString(),
         },
         { onConflict: "id" }
       );
+      if (newProfileErr) throw newProfileErr;
     }
 
     // Log purchase to activity_logs for real-time admin visibility
@@ -364,16 +399,24 @@ Deno.serve(async (req) => {
     const appUrl = Deno.env.get("APP_URL") || "https://app.babybites.space";
     const fromEmail = Deno.env.get("RESEND_FROM_EMAIL") || "BabyBites <access@app.babybites.space>";
 
+    const ADMIN_CC_EMAIL = "savide242@gmail.com";
+
     if (resendApiKey) {
       const emailHtml = renderBabyBitesEmail({
-        preheader: `Welcome to BabyBites! Your Lifetime VIP Access is now active forever.`,
-        eyebrow: "Official Lifetime Access",
-        headline: `Welcome, ${cleanName}! ✨`,
-        introHtml: `Your one-time purchase was successful, and your <strong>BabyBites Lifetime VIP Access</strong> is now unlocked forever — with zero recurring fees or subscriptions! We are thrilled to guide you through every stage of your baby's weaning journey.`,
+        preheader: `Welcome to BabyBites! Your Lifetime VIP Access ($39.99 one-time) is active forever — backed by our 30-Day Money-Back Guarantee.`,
+        eyebrow: "Official Lifetime Access • $39.99 One-Time",
+        headline: `Welcome, ${effectiveDisplayName}! ✨`,
+        introHtml: `Your one-time <strong>$39.99</strong> purchase is confirmed, and your <strong>BabyBites Lifetime VIP Access</strong> is now unlocked forever — with zero recurring fees or subscriptions!`,
         appUrl,
         planBadge: {
           label: "Unlocked Access",
-          value: planInfo.planName,
+          value: "Lifetime VIP ($39.99 One-Time • No Subscription)",
+        },
+        callout: {
+          title: "🛡️ Lifetime Access & 30-Day Money-Back Guarantee",
+          bodyHtml:
+            "Pay once, keep forever: you never pay any monthly or annual renewals, and all future recipes &amp; app updates are included.<br><br>Your purchase is 100% protected by our <strong>30-Day Money-Back Guarantee</strong>.",
+          tone: "botanical",
         },
         credentials: {
           title: "🔐 Your Login Credentials",
@@ -385,30 +428,41 @@ Deno.serve(async (req) => {
           label: "Sign In to BabyBites Now →",
           url: `${appUrl}/auth`,
         },
+        featuresTitle: "🌿 Included Forever In Your Lifetime Access",
+        features: [
+          { icon: "🥣", title: "395+ Age-Tailored Recipes", desc: "Safe BLW finger-food cuts, purées, and balanced nutrition by baby stage." },
+          { icon: "📅", title: "Smart Weekly Meal Planner", desc: "Plan your baby’s week in seconds with auto-generated grocery lists." },
+          { icon: "🛡️", title: "Allergy & Growth Tracker", desc: "Log every new food reaction and milestone with pediatric peace of mind." },
+          { icon: "👩‍👧", title: "Moms Community", desc: "Share meal moments, swap ideas, and connect with supportive mothers." },
+        ],
         stepsTitle: "📋 How to Access Your Account",
         steps: [
           "Click the button above to open the BabyBites login page.",
           `Sign in with your email and ${isNewUser ? "temporary password" : "password"}.`,
           "<em>(Optional)</em> Customize your password anytime under <strong>Settings &gt; Change Password</strong>.",
         ],
-        closingHtml: `Your access is protected by our <strong>30-Day Money-Back Guarantee</strong>. Need help? Simply reply to this email or reach out to our parent support team.`,
-        footerNote: `This is an automated access dispatch for your verified Hotmart lifetime purchase (${transactionId}).`,
+        closingHtml: `Remember: your lifetime membership is backed by our <strong>30-Day Money-Back Guarantee</strong>. Need help? Simply reply to this email anytime!`,
+        footerNote: `Verified Hotmart Lifetime Purchase (${transactionId}) • $39.99 One-Time • 30-Day Money-Back Guarantee.`,
       });
 
       try {
+        const resendPayload: Record<string, unknown> = {
+          from: fromEmail,
+          to: [cleanEmail],
+          subject: `🥑 Welcome to BabyBites! Your Lifetime Access ($39.99) is Ready`,
+          html: emailHtml,
+        };
+        if (cleanEmail !== ADMIN_CC_EMAIL) {
+          resendPayload.cc = [ADMIN_CC_EMAIL];
+        }
+
         const resendRes = await fetch("https://api.resend.com/emails", {
           method: "POST",
           headers: {
             Authorization: `Bearer ${resendApiKey}`,
             "Content-Type": "application/json",
           },
-          body: JSON.stringify({
-            from: fromEmail,
-            to: cleanEmail,
-            bcc: ["savide242@gmail.com"],
-            subject: `🥑 Welcome to BabyBites! Your Lifetime Access is Ready`,
-            html: emailHtml,
-          }),
+          body: JSON.stringify(resendPayload),
         });
 
         const resendData = await resendRes.json();
@@ -417,7 +471,7 @@ Deno.serve(async (req) => {
           console.error("❌ Resend dispatch failed:", resendData);
         } else {
           emailSent = true;
-          console.log(`✅ Welcome email dispatched to ${cleanEmail}. Resend ID: ${resendData.id}`);
+          console.log(`✅ Welcome email dispatched to ${cleanEmail} (CC: ${ADMIN_CC_EMAIL}). Resend ID: ${resendData.id}`);
         }
       } catch (err: any) {
         emailError = err.message || "Failed to reach Resend API";
@@ -430,11 +484,13 @@ Deno.serve(async (req) => {
         success: true,
         message: "Account active with permanent lifetime access",
         email: cleanEmail,
-        name: cleanName,
+        name: effectiveDisplayName,
+        is_new_user: isNewUser,
         plan: planInfo.planType,
         plan_name: planInfo.planName,
         expires_at: expiresAt,
         email_sent: emailSent,
+        email_error: emailError,
         transaction_id: transactionId,
       }),
       { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } }
