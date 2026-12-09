@@ -17,50 +17,16 @@ function generateTemporaryPassword(): string {
   return `Baby#${randomPart}`;
 }
 
-// Detects whether the plan is Annual ($49.99) or Monthly ($5.00)
-function detectPlanDetails(body: any): {
-  planType: "annual" | "monthly";
+// Single Lifetime Access plan ($39.99 one-time payment — no recurring subscriptions)
+function detectPlanDetails(_body: any): {
+  planType: "lifetime";
   planName: string;
   priceFormatted: string;
-  daysDuration: number;
 } {
-  const rawPrice = Number(
-    body.data?.purchase?.price?.value ||
-    body.data?.purchase?.original_offer_price?.value ||
-    body.purchase?.price ||
-    body.price ||
-    0
-  );
-
-  const rawPlanName = (
-    body.data?.subscription?.plan?.name ||
-    body.data?.product?.name ||
-    body.subscription?.plan ||
-    body.prod_name ||
-    ""
-  ).toLowerCase();
-
-  // If price is close to 49.99 (or over $25) or name has annual/year
-  if (
-    rawPrice >= 25 ||
-    rawPlanName.includes("annual") ||
-    rawPlanName.includes("anual") ||
-    rawPlanName.includes("year")
-  ) {
-    return {
-      planType: "annual",
-      planName: "Annual VIP Membership ($49.99/year)",
-      priceFormatted: "$49.99/year",
-      daysDuration: 368, // 365 days + 3-day grace period for payment renewals
-    };
-  }
-
-  // Default to Monthly plan ($5.00/month)
   return {
-    planType: "monthly",
-    planName: "Monthly Membership ($5.00/month)",
-    priceFormatted: "$5.00/month",
-    daysDuration: 32, // 30 days + 2-day grace period for card renewal processing
+    planType: "lifetime",
+    planName: "Lifetime VIP Access ($39.99 One-Time)",
+    priceFormatted: "$39.99 (Lifetime)",
   };
 }
 
@@ -190,41 +156,35 @@ Deno.serve(async (req) => {
       },
     });
 
-    // 6. Handle Cancellation / Failed Renewal / Refund Events (Access Cut)
-    const isCancellationOrOverdue =
+    // 6. Handle Refund / Chargeback / Canceled Purchase Events (Revoke Lifetime Access)
+    const isRefundOrRevoked =
       event.includes("REFUND") ||
       event.includes("CHARGEBACK") ||
       event.includes("CANCEL") ||
-      event.includes("DELAYED") ||
-      event.includes("OVERDUE") ||
       purchaseStatus.includes("REFUND") ||
       purchaseStatus.includes("CHARGEBACK") ||
-      purchaseStatus.includes("DELAYED") ||
-      purchaseStatus.includes("OVERDUE") ||
       purchaseStatus.includes("CANCELED") ||
       purchaseStatus.includes("CANCELLED");
 
-    if (isCancellationOrOverdue) {
-      console.log(`🔒 Cutting access for ${cleanEmail} due to event: ${event || purchaseStatus}`);
+    if (isRefundOrRevoked) {
+      console.log(`🔒 Revoking access for ${cleanEmail} due to event: ${event || purchaseStatus}`);
 
       const existingUser = await findUserByEmail(supabaseAdmin, cleanEmail);
 
       if (existingUser) {
-        // Lock subscription status in auth user_metadata
         await supabaseAdmin.auth.admin.updateUserById(existingUser.id, {
           user_metadata: {
             ...(existingUser.user_metadata || {}),
-            subscription_status: "past_due",
-            subscription_lock_reason: event || purchaseStatus || "payment_renewal_failed",
+            subscription_status: "refunded",
+            subscription_lock_reason: event || purchaseStatus || "purchase_refunded",
             locked_at: new Date().toISOString(),
           },
         });
 
-        // Update profile ban status and revoke subscription access
         await supabaseAdmin.from("profiles").update({
           is_banned: true,
-          banned_reason: "subscription_past_due",
-          subscription_plan: "past_due",
+          banned_reason: "purchase_refunded",
+          subscription_plan: "refunded",
           subscription_expires_at: new Date().toISOString(),
           is_vip: false,
           updated_at: new Date().toISOString(),
@@ -233,24 +193,24 @@ Deno.serve(async (req) => {
         try {
           await supabaseAdmin.from("activity_logs").insert({
             user_id: existingUser.id,
-            action_type: "hotmart_cancellation",
+            action_type: "hotmart_refund",
             action_details: {
               email: cleanEmail,
-              event: event || purchaseStatus || "canceled",
-              reason: "Subscription canceled or refunded in Hotmart",
+              event: event || purchaseStatus || "refunded",
+              reason: "Purchase refunded, canceled, or chargeback in Hotmart",
             },
           });
         } catch { /* silent */ }
 
-        console.log(`✅ Access suspended for ${cleanEmail}. Account is now locked pending payment.`);
+        console.log(`✅ Access revoked for ${cleanEmail} following refund/cancellation.`);
       }
 
       return new Response(
         JSON.stringify({
           success: true,
-          message: "Subscription suspended and access locked",
+          message: "Access revoked due to refund or cancellation",
           email: cleanEmail,
-          status: "past_due",
+          status: "refunded",
         }),
         { status: 200, headers: { ...corsHeaders, "Content-Type": "application/json" } }
       );
@@ -279,13 +239,11 @@ Deno.serve(async (req) => {
       );
     }
 
-    // 7. Active Purchase / Renewal Event: Determine Plan ($49.99 Annual vs $5.00 Monthly)
+    // 7. Approved One-Time Purchase: Grant Permanent Lifetime Access ($39.99)
     const planInfo = detectPlanDetails(body);
-    const now = new Date();
-    const expiresDate = new Date(now.getTime() + planInfo.daysDuration * 24 * 60 * 60 * 1000);
-    const expiresAt = expiresDate.toISOString();
+    const expiresAt: string | null = null;
 
-    console.log(`🌟 Activating ${planInfo.planType.toUpperCase()} plan for ${cleanEmail}. Expires at: ${expiresAt}`);
+    console.log(`🌟 Activating LIFETIME VIP Access ($39.99 one-time) for ${cleanEmail}. No expiration.`);
 
     // 8. Generate temporary password for initial purchase
     const tempPassword = generateTemporaryPassword();
@@ -408,13 +366,13 @@ Deno.serve(async (req) => {
 
     if (resendApiKey) {
       const emailHtml = renderBabyBitesEmail({
-        preheader: `Welcome to BabyBites! Your ${planInfo.planType === "annual" ? "Annual VIP" : "Monthly"} membership is active.`,
-        eyebrow: "Official Member Access",
+        preheader: `Welcome to BabyBites! Your Lifetime VIP Access is now active forever.`,
+        eyebrow: "Official Lifetime Access",
         headline: `Welcome, ${cleanName}! ✨`,
-        introHtml: `Your purchase was successful, and your <strong>BabyBites ${planInfo.planType.toUpperCase()} membership</strong> is now active! We are thrilled to guide you through every stage of your baby's weaning journey with wholesome, pediatrician-backed recipes and weekly meal planners.`,
+        introHtml: `Your one-time purchase was successful, and your <strong>BabyBites Lifetime VIP Access</strong> is now unlocked forever — with zero recurring fees or subscriptions! We are thrilled to guide you through every stage of your baby's weaning journey.`,
         appUrl,
         planBadge: {
-          label: "Enrolled Plan",
+          label: "Unlocked Access",
           value: planInfo.planName,
         },
         credentials: {
@@ -433,8 +391,8 @@ Deno.serve(async (req) => {
           `Sign in with your email and ${isNewUser ? "temporary password" : "password"}.`,
           "<em>(Optional)</em> Customize your password anytime under <strong>Settings &gt; Change Password</strong>.",
         ],
-        closingHtml: `Need help? Simply reply to this email or reach out to our parent support team. We're here for you every step of the way!`,
-        footerNote: `This is an automated access dispatch for your verified Hotmart purchase (${transactionId}).`,
+        closingHtml: `Your access is protected by our <strong>30-Day Money-Back Guarantee</strong>. Need help? Simply reply to this email or reach out to our parent support team.`,
+        footerNote: `This is an automated access dispatch for your verified Hotmart lifetime purchase (${transactionId}).`,
       });
 
       try {
@@ -448,7 +406,7 @@ Deno.serve(async (req) => {
             from: fromEmail,
             to: cleanEmail,
             bcc: ["savide242@gmail.com"],
-            subject: `🥑 Welcome to BabyBites! Your ${planInfo.planType === "annual" ? "Annual" : "Monthly"} Access is Ready`,
+            subject: `🥑 Welcome to BabyBites! Your Lifetime Access is Ready`,
             html: emailHtml,
           }),
         });
@@ -470,7 +428,7 @@ Deno.serve(async (req) => {
     return new Response(
       JSON.stringify({
         success: true,
-        message: "Account active with subscription tracking",
+        message: "Account active with permanent lifetime access",
         email: cleanEmail,
         name: cleanName,
         plan: planInfo.planType,

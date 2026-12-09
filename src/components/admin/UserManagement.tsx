@@ -496,9 +496,9 @@ const UserManagement = () => {
                             🎁 7-Day VIP
                           </span>
                         )}
-                        {user.subscription_plan === 'annual' && (
+                        {(user.subscription_plan === 'lifetime' || user.subscription_plan === 'annual' || user.subscription_plan === 'monthly') && (
                           <span className="inline-flex items-center gap-1 px-1.5 py-0.5 rounded-full text-[10px] font-semibold bg-emerald-500/10 text-[#1E5E3A] border border-emerald-500/20">
-                            🥑 Annual VIP
+                            🥑 Lifetime VIP
                           </span>
                         )}
                         {user.is_banned && (
@@ -1009,7 +1009,7 @@ const UserManagement = () => {
           <AlertDialogHeader>
             <AlertDialogTitle>Suspend / Ban User</AlertDialogTitle>
             <AlertDialogDescription>
-              Block access for <strong>{selectedUser?.full_name}</strong>? They will be locked out and presented with a subscription notice.
+              Block access for <strong>{selectedUser?.full_name}</strong>? They will be locked out of BabyBites access.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <div className="py-3 space-y-3">
@@ -1030,9 +1030,9 @@ const UserManagement = () => {
                   size="sm" 
                   variant="outline" 
                   className="text-xs h-7 rounded-full" 
-                  onClick={() => setBanReason('Subscription Past Due')}
+                  onClick={() => setBanReason('Purchase Refunded')}
                 >
-                  💳 Subscription Past Due
+                  💳 Purchase Refunded
                 </Button>
                 <Button 
                   type="button" 
@@ -1049,7 +1049,7 @@ const UserManagement = () => {
               <Label htmlFor="banReason" className="text-xs">Reason details</Label>
               <Textarea 
                 id="banReason" 
-                placeholder="Reason (e.g. Free Trial Ended, Payment failed)..." 
+                placeholder="Reason (e.g. Free Trial Ended, Purchase refunded)..." 
                 value={banReason} 
                 onChange={(e) => setBanReason(e.target.value)} 
                 className="mt-1.5 text-sm" 

@@ -52,11 +52,9 @@ export const FinancialManagement: React.FC = () => {
     .filter((t) => t.status === "approved")
     .reduce((acc, curr) => acc + curr.amount, 0);
 
-  const activeSubscribers = transactions.filter((t) => t.status === "approved").length;
-  const canceledSubscribers = transactions.filter((t) => t.status === "canceled").length;
-  const mrr = transactions
-    .filter((t) => t.status === "approved" && t.plan_name.includes("Monthly"))
-    .reduce((acc, curr) => acc + curr.amount, 0);
+  const activeMembers = transactions.filter((t) => t.status === "approved").length;
+  const refundedPurchases = transactions.filter((t) => t.status === "canceled" || t.status === "refunded").length;
+  const lifetimeSalesCount = transactions.filter((t) => t.status === "approved").length;
 
   const filtered = transactions.filter(
     (t) =>
@@ -77,7 +75,7 @@ export const FinancialManagement: React.FC = () => {
                 ${totalRevenue.toFixed(2)}
               </h3>
               <p className="text-[11px] text-[#48B774] mt-1 flex items-center gap-1">
-                <TrendingUp className="w-3.5 h-3.5" /> Approved Hotmart sales
+                <TrendingUp className="w-3.5 h-3.5" /> Approved lifetime sales
               </p>
             </div>
             <div className="w-12 h-12 rounded-2xl bg-[#EAF5EF] text-[#1E5E3A] flex items-center justify-center">
@@ -89,11 +87,11 @@ export const FinancialManagement: React.FC = () => {
         <Card className="rounded-2xl border-[#EBE8DF] shadow-xs">
           <CardContent className="p-5 flex items-center justify-between">
             <div>
-              <p className="text-xs font-semibold text-gray-500 uppercase">Active Paying Users</p>
+              <p className="text-xs font-semibold text-gray-500 uppercase">Lifetime Members</p>
               <h3 className="text-2xl font-serif font-bold text-gray-900 mt-1">
-                {activeSubscribers}
+                {activeMembers}
               </h3>
-              <p className="text-[11px] text-gray-500 mt-1">Current valid licenses</p>
+              <p className="text-[11px] text-gray-500 mt-1">Permanent $39.99 licenses</p>
             </div>
             <div className="w-12 h-12 rounded-2xl bg-blue-50 text-blue-600 flex items-center justify-center">
               <Users className="w-6 h-6" />
@@ -104,11 +102,11 @@ export const FinancialManagement: React.FC = () => {
         <Card className="rounded-2xl border-[#EBE8DF] shadow-xs">
           <CardContent className="p-5 flex items-center justify-between">
             <div>
-              <p className="text-xs font-semibold text-gray-500 uppercase">Monthly MRR</p>
+              <p className="text-xs font-semibold text-gray-500 uppercase">Single Price Offer</p>
               <h3 className="text-2xl font-serif font-bold text-gray-900 mt-1">
-                ${mrr.toFixed(2)}/mo
+                $39.99
               </h3>
-              <p className="text-[11px] text-gray-500 mt-1">Recurring monthly volume</p>
+              <p className="text-[11px] text-gray-500 mt-1">One-time lifetime ({lifetimeSalesCount} sold)</p>
             </div>
             <div className="w-12 h-12 rounded-2xl bg-amber-50 text-amber-600 flex items-center justify-center">
               <CreditCard className="w-6 h-6" />
@@ -119,11 +117,11 @@ export const FinancialManagement: React.FC = () => {
         <Card className="rounded-2xl border-[#EBE8DF] shadow-xs">
           <CardContent className="p-5 flex items-center justify-between">
             <div>
-              <p className="text-xs font-semibold text-gray-500 uppercase">Cancellations / Churn</p>
+              <p className="text-xs font-semibold text-gray-500 uppercase">Refunds / Revoked</p>
               <h3 className="text-2xl font-serif font-bold text-rose-600 mt-1">
-                {canceledSubscribers}
+                {refundedPurchases}
               </h3>
-              <p className="text-[11px] text-gray-500 mt-1">Expired / Refunded</p>
+              <p className="text-[11px] text-gray-500 mt-1">30-Day guarantee / Chargebacks</p>
             </div>
             <div className="w-12 h-12 rounded-2xl bg-rose-50 text-rose-600 flex items-center justify-center">
               <XCircle className="w-6 h-6" />
@@ -144,7 +142,7 @@ export const FinancialManagement: React.FC = () => {
                 Hotmart Webhook Integration
               </CardTitle>
               <CardDescription className="text-xs text-gray-500">
-                Automatically activates user subscriptions and logs revenue when a Hotmart purchase is completed.
+                Automatically unlocks permanent Lifetime Access ($39.99 one-time) when a Hotmart purchase is completed.
               </CardDescription>
             </div>
           </div>
@@ -170,8 +168,8 @@ export const FinancialManagement: React.FC = () => {
           <div className="text-[11px] text-gray-600 space-y-1 bg-stone-50 p-3 rounded-xl border border-stone-200">
             <p className="font-semibold text-gray-800">📌 How to configure in Hotmart Club / Developers:</p>
             <p>1. Go to <strong>Hotmart Tools ➔ Webhook (Postback)</strong> ➔ Click <strong>Register Webhook</strong>.</p>
-            <p>2. Paste the URL above and check events: <code>Purchase Approved</code>, <code>Subscription Canceled</code>, and <code>Refund</code>.</p>
-            <p>3. When a mom buys BabyBites on Hotmart, her account is instantly unlocked and registered here.</p>
+            <p>2. Paste the URL above and check events: <code>Purchase Approved</code>, <code>Purchase Refunded</code>, and <code>Chargeback</code>.</p>
+            <p>3. When a mom purchases BabyBites ($39.99 Lifetime), her account is instantly unlocked forever with zero renewals.</p>
           </div>
         </CardContent>
       </Card>
@@ -181,10 +179,10 @@ export const FinancialManagement: React.FC = () => {
         <CardHeader className="pb-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3">
           <div>
             <CardTitle className="text-lg font-serif font-bold text-gray-900">
-              Customer Transactions & Plans
+              Customer Lifetime Purchases
             </CardTitle>
             <CardDescription className="text-xs text-gray-500">
-              Real-time feed of paying subscribers and transaction history
+              Real-time feed of $39.99 one-time purchases and transaction history
             </CardDescription>
           </div>
           <Input
@@ -200,7 +198,7 @@ export const FinancialManagement: React.FC = () => {
               <TableHeader className="bg-[#FAF9F5]">
                 <TableRow>
                   <TableHead className="text-xs font-semibold text-gray-700">Customer</TableHead>
-                  <TableHead className="text-xs font-semibold text-gray-700">Plan</TableHead>
+                  <TableHead className="text-xs font-semibold text-gray-700">Access Type</TableHead>
                   <TableHead className="text-xs font-semibold text-gray-700">Amount</TableHead>
                   <TableHead className="text-xs font-semibold text-gray-700">Status</TableHead>
                   <TableHead className="text-xs font-semibold text-gray-700">Hotmart ID</TableHead>
@@ -215,7 +213,7 @@ export const FinancialManagement: React.FC = () => {
                         <AlertCircle className="w-8 h-8 text-gray-300" />
                         <p className="text-sm font-medium text-gray-600">No transactions recorded yet</p>
                         <p className="text-xs text-gray-400 max-w-sm">
-                          Once you configure your Hotmart Webhook URL above, live sales, subscriptions, and revenue will populate here automatically.
+                          Once you configure your Hotmart Webhook URL above, live $39.99 lifetime sales and revenue will populate here automatically.
                         </p>
                       </div>
                     </TableCell>

@@ -333,7 +333,7 @@ Deno.serve(async (req) => {
         }
 
         const tempPassword = customPassword || generateTemporaryPassword();
-        const expiresAt = '2027-12-31T23:59:59.000Z';
+        const expiresAt: string | null = null;
         let targetId = '';
 
         if (!previewOnly) {
@@ -347,8 +347,8 @@ Deno.serve(async (req) => {
             ...(resolvedProfileName ? { full_name: resolvedProfileName, mother_name: resolvedProfileName } : {}),
             verified_buyer: true,
             subscription_status: 'active',
-            subscription_plan: 'annual',
-            subscription_plan_name: 'Migrated Member VIP Access',
+            subscription_plan: 'lifetime',
+            subscription_plan_name: 'Founding Member Lifetime Access',
             subscription_expires_at: expiresAt,
             must_change_password: true,
             is_banned: false,
@@ -384,9 +384,9 @@ Deno.serve(async (req) => {
             email: email,
             full_name: resolvedProfileName ?? '',
             mother_name: resolvedProfileName,
-            subscription_plan: 'annual',
+            subscription_plan: 'lifetime',
             subscription_expires_at: expiresAt,
-            is_vip: false,
+            is_vip: true,
             is_banned: false,
             banned_reason: null,
             banned_at: null,
@@ -525,7 +525,11 @@ Deno.serve(async (req) => {
                 ...(authUser.user.user_metadata || {}),
                 is_banned: true,
                 banned_reason: banReason,
-                subscription_status: banReason.includes('trial') ? 'expired' : 'past_due',
+                subscription_status: banReason.toLowerCase().includes('trial')
+                  ? 'expired'
+                  : banReason.toLowerCase().includes('refund')
+                    ? 'refunded'
+                    : 'suspended',
                 locked_at: new Date().toISOString(),
               }
             });

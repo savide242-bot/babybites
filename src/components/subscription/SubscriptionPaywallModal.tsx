@@ -17,10 +17,10 @@ const MASTER_SUPER_ADMINS = [
 export const SubscriptionPaywallModal: React.FC = () => {
   const { isAdmin } = useAdminRole();
   const [isLocked, setIsLocked] = useState(false);
-  const [lockMode, setLockMode] = useState<"trial_ended" | "subscription_past_due" | "account_suspended">("trial_ended");
+  const [lockMode, setLockMode] = useState<"trial_ended" | "access_revoked" | "account_suspended">("trial_ended");
   const [userEmail, setUserEmail] = useState<string | null>(null);
   const [motherName, setMotherName] = useState<string>("");
-  const [planName, setPlanName] = useState<string>("Membership");
+  const [planName, setPlanName] = useState<string>("Lifetime VIP Access ($39.99)");
   const [isChecking, setIsChecking] = useState(false);
 
   const checkStatus = async () => {
@@ -62,39 +62,41 @@ export const SubscriptionPaywallModal: React.FC = () => {
 
       if (meta.subscription_plan_name) {
         setPlanName(meta.subscription_plan_name);
-      } else if (plan === "annual") {
-        setPlanName("Annual Plan ($49.99/yr)");
-      } else if (plan === "monthly") {
-        setPlanName("Monthly Plan ($5.00/mo)");
+      } else if (plan === "lifetime" || plan === "annual" || plan === "monthly") {
+        setPlanName("Lifetime VIP Access ($39.99 One-Time)");
       } else if (plan === "trial" || plan === "vip" || profile?.is_vip) {
         setPlanName("VIP Free Trial (7 Days)");
       }
 
       const bannedReason = (profile?.banned_reason || meta.banned_reason || "").toLowerCase();
       const isProfileBanned = !!profile?.is_banned;
-      const isStatusPastDue = status === "past_due" || status === "canceled";
+      const isRevokedStatus =
+        status === "refunded" ||
+        status === "past_due" ||
+        status === "canceled" ||
+        plan === "refunded" ||
+        plan === "past_due";
 
-      // 7-day trial expiration check
+      // 7-day trial expiration check (Lifetime/paid accounts never expire)
       const accountCreatedAt = new Date(profile?.created_at || user.created_at || Date.now());
       const daysSinceCreation = (now.getTime() - accountCreatedAt.getTime()) / (1000 * 60 * 60 * 24);
       
       const isTrialPlan = plan === "trial" || status === "trial" || (!plan && profile?.is_vip);
       const isTrialExpired = isTrialPlan && ((expiresAt && expiresAt < now) || daysSinceCreation >= 7);
-      const isGeneralExpired = status === "expired" || (expiresAt && expiresAt < now);
 
       if (isTrialExpired || bannedReason.includes("trial")) {
         setLockMode("trial_ended");
         setIsLocked(true);
-      } else if (isStatusPastDue || bannedReason.includes("subscription_past_due") || bannedReason.includes("hotmart")) {
-        setLockMode("subscription_past_due");
+      } else if (
+        isRevokedStatus ||
+        bannedReason.includes("refund") ||
+        bannedReason.includes("subscription_past_due") ||
+        bannedReason.includes("hotmart")
+      ) {
+        setLockMode("access_revoked");
         setIsLocked(true);
-      } else if (isProfileBanned || isGeneralExpired) {
-        // If it was annual/monthly expired, treat as subscription_past_due
-        if (plan === "annual" || plan === "monthly") {
-          setLockMode("subscription_past_due");
-        } else {
-          setLockMode(bannedReason ? "account_suspended" : "trial_ended");
-        }
+      } else if (isProfileBanned) {
+        setLockMode("account_suspended");
         setIsLocked(true);
       } else {
         setIsLocked(false);
@@ -172,80 +174,52 @@ export const SubscriptionPaywallModal: React.FC = () => {
 
               <p className="text-xs sm:text-sm text-gray-600 dark:text-stone-300 mt-2 leading-relaxed px-1">
                 {motherName ? `We hope you and your baby enjoyed your VIP gift access, ${motherName}! ` : "We hope you loved exploring our pediatric recipes and meal plans! "}
-                BabyBites is now available to keep your baby's weaning journey supported with two flexible membership plans:
+                Unlock permanent BabyBites access with a single one-time payment — zero subscriptions, zero renewals:
               </p>
 
-              {/* Plans Comparison Card */}
-              <div className="my-5 space-y-3 text-left">
-                {/* Plan 1: Annual (Best Value) */}
-                <div className="p-4 rounded-2xl bg-gradient-to-br from-[#EAF5EE] to-[#FAF9F5] dark:from-emerald-950/40 dark:to-stone-900 border-2 border-[#1E5E3A] relative shadow-sm">
+              {/* Single Lifetime Access Offer Card */}
+              <div className="my-5 text-left">
+                <div className="p-4 sm:p-5 rounded-2xl bg-gradient-to-br from-[#EAF5EE] to-[#FAF9F5] dark:from-emerald-950/40 dark:to-stone-900 border-2 border-[#1E5E3A] relative shadow-sm">
                   <div className="absolute -top-2.5 right-4 bg-[#1E5E3A] text-white text-[10px] font-bold px-2.5 py-0.5 rounded-full uppercase tracking-wider flex items-center gap-1 shadow-sm">
                     <Crown className="w-3 h-3" />
-                    Best Value &bull; Save 17%
+                    Lifetime Access &bull; No Subscription
                   </div>
 
-                  <div className="flex items-start justify-between">
+                  <div className="flex items-start justify-between gap-2 pt-1">
                     <div>
-                      <h4 className="font-serif font-bold text-base text-[#1E5E3A] dark:text-emerald-300">
-                        Annual VIP Membership
+                      <h4 className="font-serif font-bold text-lg text-[#1E5E3A] dark:text-emerald-300">
+                        Lifetime VIP Access
                       </h4>
                       <p className="text-xs text-gray-600 dark:text-stone-300 mt-0.5">
-                        Complete access for 12 full months &bull; only $4.16/mo
+                        Pay once, keep forever &bull; all updates included
                       </p>
                     </div>
-                    <div className="text-right">
-                      <div className="text-xl font-bold text-gray-900 dark:text-white">$49.99</div>
-                      <div className="text-[10px] text-gray-500 uppercase">per year</div>
+                    <div className="text-right shrink-0">
+                      <div className="text-2xl font-bold text-gray-900 dark:text-white">$39.99</div>
+                      <div className="text-[10px] font-semibold text-emerald-700 dark:text-emerald-400 uppercase">One-Time Only</div>
                     </div>
                   </div>
 
-                  <div className="mt-3 pt-2.5 border-t border-emerald-200/60 dark:border-emerald-800/40 flex items-center justify-between">
-                    <span className="text-[11px] text-emerald-800 dark:text-emerald-300 flex items-center gap-1 font-medium">
-                      <Check className="w-3.5 h-3.5" /> 395+ recipes &bull; meal planner &bull; offline PWA
-                    </span>
+                  <div className="mt-3 space-y-1.5 text-[11px] text-emerald-900 dark:text-emerald-200">
+                    <div className="flex items-center gap-1.5 font-medium">
+                      <Check className="w-3.5 h-3.5 text-[#1E5E3A] shrink-0" />
+                      <span>395+ pediatric recipes &bull; weekly meal planner &bull; offline PWA</span>
+                    </div>
+                    <div className="flex items-center gap-1.5 font-medium">
+                      <ShieldCheck className="w-3.5 h-3.5 text-[#1E5E3A] shrink-0" />
+                      <span>30-Day Money-Back Guarantee &bull; zero recurring charges</span>
+                    </div>
+                  </div>
+
+                  <div className="mt-4 pt-3 border-t border-emerald-200/60 dark:border-emerald-800/40">
                     <Button
                       asChild
-                      size="sm"
-                      className="rounded-full bg-[#1E5E3A] hover:bg-[#16482c] text-white text-xs font-bold px-4 h-8 gap-1 shadow"
+                      size="lg"
+                      className="w-full rounded-full bg-[#1E5E3A] hover:bg-[#16482c] text-white text-xs sm:text-sm font-bold h-11 gap-1.5 shadow"
                     >
                       <a href="https://consumer.hotmart.com" target="_blank" rel="noopener noreferrer">
-                        <span>Choose Annual</span>
-                        <ArrowRight className="w-3.5 h-3.5" />
-                      </a>
-                    </Button>
-                  </div>
-                </div>
-
-                {/* Plan 2: Monthly */}
-                <div className="p-4 rounded-2xl bg-[#FAF9F5] dark:bg-stone-900/60 border border-[#EBE8DF] dark:border-stone-800">
-                  <div className="flex items-start justify-between">
-                    <div>
-                      <h4 className="font-serif font-bold text-base text-gray-900 dark:text-white">
-                        Monthly Membership
-                      </h4>
-                      <p className="text-xs text-gray-600 dark:text-stone-400 mt-0.5">
-                        Flexible recurring access &bull; cancel anytime
-                      </p>
-                    </div>
-                    <div className="text-right">
-                      <div className="text-xl font-bold text-gray-900 dark:text-white">$5.00</div>
-                      <div className="text-[10px] text-gray-500 uppercase">per month</div>
-                    </div>
-                  </div>
-
-                  <div className="mt-3 pt-2.5 border-t border-stone-200 dark:border-stone-800 flex items-center justify-between">
-                    <span className="text-[11px] text-gray-600 dark:text-stone-400 flex items-center gap-1 font-medium">
-                      <Check className="w-3.5 h-3.5" /> Full access &bull; weekly new recipes
-                    </span>
-                    <Button
-                      asChild
-                      variant="outline"
-                      size="sm"
-                      className="rounded-full border-stone-300 dark:border-stone-700 text-xs font-bold px-4 h-8 gap-1"
-                    >
-                      <a href="https://consumer.hotmart.com" target="_blank" rel="noopener noreferrer">
-                        <span>Choose Monthly</span>
-                        <ArrowRight className="w-3.5 h-3.5" />
+                        <span>Unlock Lifetime Access &mdash; $39.99</span>
+                        <ArrowRight className="w-4 h-4" />
                       </a>
                     </Button>
                   </div>
@@ -268,7 +242,7 @@ export const SubscriptionPaywallModal: React.FC = () => {
                   className="w-full rounded-full text-xs font-medium border-stone-200 dark:border-stone-800 hover:bg-stone-50 gap-2 h-9"
                 >
                   <RefreshCw className={`w-3.5 h-3.5 ${isChecking ? "animate-spin text-emerald-600" : ""}`} />
-                  <span>{isChecking ? "Checking subscription..." : "I've Subscribed, Check Access"}</span>
+                  <span>{isChecking ? "Checking lifetime access..." : "I've Purchased, Verify Access"}</span>
                 </Button>
 
                 <button
@@ -284,24 +258,24 @@ export const SubscriptionPaywallModal: React.FC = () => {
           )}
 
           {/* ========================================================
-              MODE 2: HOTMART RENEWAL REQUIRED / PAST DUE
+              MODE 2: REFUNDED / ACCESS REVOKED
           ======================================================== */}
-          {lockMode === "subscription_past_due" && (
+          {lockMode === "access_revoked" && (
             <div>
               <div className="w-16 h-16 rounded-3xl bg-amber-50 dark:bg-amber-950/40 text-amber-600 dark:text-amber-400 mx-auto flex items-center justify-center mb-4 shadow-sm border border-amber-200 dark:border-amber-800/60">
                 <ShieldAlert className="w-8 h-8 stroke-[2.2]" />
               </div>
 
               <span className="inline-flex items-center gap-1.5 text-xs font-bold uppercase tracking-wider text-amber-700 dark:text-amber-300 bg-amber-100/60 dark:bg-amber-950/60 px-3.5 py-1 rounded-full border border-amber-200 dark:border-amber-800/60">
-                Membership On Hold
+                Access Paused
               </span>
 
               <h2 className="text-2xl font-serif font-bold text-gray-900 dark:text-white mt-3">
-                Subscription Renewal Required
+                Lifetime Access Inactive
               </h2>
 
               <p className="text-xs sm:text-sm text-gray-600 dark:text-stone-300 mt-2.5 leading-relaxed px-2">
-                Your BabyBites membership is temporarily paused due to a pending subscription renewal on Hotmart ({planName}).
+                Your BabyBites access is currently paused because the purchase was refunded, canceled, or is awaiting confirmation on Hotmart.
               </p>
 
               {/* Preservation Reassurance Card */}
@@ -313,9 +287,9 @@ export const SubscriptionPaywallModal: React.FC = () => {
                   </span>
                 </div>
                 <div className="flex items-start gap-2.5 text-xs text-emerald-900 dark:text-emerald-200">
-                  <CheckCircle2 className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
+                  <ShieldCheck className="w-4 h-4 text-emerald-600 dark:text-emerald-400 shrink-0 mt-0.5" />
                   <span>
-                    <strong>Instant reactivation:</strong> As soon as your renewal is processed on Hotmart, your access is unlocked immediately.
+                    <strong>One-Time $39.99 Lifetime Unlock:</strong> Pay once with zero subscriptions and enjoy a 30-Day Money-Back Guarantee.
                   </span>
                 </div>
               </div>
@@ -332,7 +306,7 @@ export const SubscriptionPaywallModal: React.FC = () => {
                     target="_blank"
                     rel="noopener noreferrer"
                   >
-                    <span>Update Payment on Hotmart</span>
+                    <span>Get Lifetime Access ($39.99)</span>
                     <ExternalLink className="w-4 h-4" />
                   </a>
                 </Button>
@@ -346,7 +320,7 @@ export const SubscriptionPaywallModal: React.FC = () => {
                   className="w-full h-11 rounded-full text-xs font-semibold border-stone-200 dark:border-stone-800 hover:bg-stone-50 dark:hover:bg-stone-900 gap-2"
                 >
                   <RefreshCw className={`w-3.5 h-3.5 ${isChecking ? "animate-spin text-emerald-600" : ""}`} />
-                  <span>{isChecking ? "Verifying with Hotmart..." : "I've Renewed, Check Status"}</span>
+                  <span>{isChecking ? "Verifying with Hotmart..." : "I've Completed Purchase, Check Status"}</span>
                 </Button>
 
                 <button

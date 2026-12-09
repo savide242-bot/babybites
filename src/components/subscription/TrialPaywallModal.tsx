@@ -86,11 +86,11 @@ export const TrialPaywallModal: React.FC = () => {
           </span>
 
           <h2 className="text-2xl font-serif font-bold text-gray-900 mt-3">
-            Unlock Full Access to BabyBites
+            Unlock Lifetime Access to BabyBites
           </h2>
 
           <p className="text-xs text-gray-600 mt-2 leading-relaxed px-2">
-            Your free trial has ended. Subscribe now to continue nurturing your baby with 389+ pediatrician-approved recipes and smart meal plans.
+            Your free trial has ended. Pay once to unlock permanent lifetime access to 395+ pediatrician-approved recipes and smart meal plans — zero subscriptions.
           </p>
 
           {/* Benefits List */}
@@ -99,7 +99,7 @@ export const TrialPaywallModal: React.FC = () => {
               <div className="w-4 h-4 rounded-full bg-[#1E5E3A] text-white flex items-center justify-center shrink-0">
                 <Check className="w-2.5 h-2.5 stroke-[3]" />
               </div>
-              <span><strong>389+ Complete Recipes</strong> (6–8m, 9–11m, 12–23m, 24+m)</span>
+              <span><strong>395+ Complete Recipes</strong> (6–8m, 9–11m, 12–23m, 24+m)</span>
             </div>
             <div className="flex items-center gap-2.5 text-xs text-gray-800">
               <div className="w-4 h-4 rounded-full bg-[#1E5E3A] text-white flex items-center justify-center shrink-0">
@@ -115,9 +115,9 @@ export const TrialPaywallModal: React.FC = () => {
             </div>
             <div className="flex items-center gap-2.5 text-xs text-gray-800">
               <div className="w-4 h-4 rounded-full bg-[#1E5E3A] text-white flex items-center justify-center shrink-0">
-                <Check className="w-2.5 h-2.5 stroke-[3]" />
+                <ShieldCheck className="w-2.5 h-2.5 stroke-[3]" />
               </div>
-              <span><strong>Moms Community & Feeding Support</strong></span>
+              <span><strong>30-Day Money-Back Guarantee</strong> &bull; No recurring fees</span>
             </div>
           </div>
 
@@ -126,16 +126,16 @@ export const TrialPaywallModal: React.FC = () => {
             <Button
               size="lg"
               onClick={() => {
-                window.open("https://hotmart.com", "_blank");
+                window.open("https://consumer.hotmart.com", "_blank");
               }}
               className="w-full rounded-full bg-[#1E5E3A] hover:bg-[#16472c] text-white font-semibold py-3.5 shadow-md flex items-center justify-center gap-2"
             >
-              <span>Subscribe on Hotmart ($14.90/mo)</span>
+              <span>Unlock Lifetime Access ($39.99 Once)</span>
               <ExternalLink className="w-4 h-4" />
             </Button>
 
             <p className="text-[11px] text-gray-400">
-              Already subscribed? Hotmart webhook will unlock your account instantly.
+              Already purchased? Your Hotmart confirmation unlocks lifetime access automatically.
             </p>
           </div>
         </div>
