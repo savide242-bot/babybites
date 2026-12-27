@@ -5,8 +5,9 @@ import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Search, Heart, Clock, Flame, Sparkles, Filter, X, AlertTriangle, Baby } from "lucide-react";
-import { recipes } from "@/data/recipes";
+import { recipes as staticRecipes } from "@/data/recipes";
 import { getRecipeImage } from "@/data/recipeImages";
+import { useAppRecipes } from "@/hooks/useAppRecipes";
 import { cn } from "@/lib/utils";
 import { useFavorites } from "@/hooks/useFavorites";
 import { useDietaryPreferences } from "@/hooks/useDietaryPreferences";
@@ -49,6 +50,11 @@ export const RecipePickerModal = ({
   usedRecipeIds = [],
   babyAgeMonths,
 }: RecipePickerModalProps) => {
+  const { recipes: appRecipes } = useAppRecipes();
+  const recipes = useMemo(
+    () => (appRecipes && appRecipes.length > 0 ? appRecipes : staticRecipes),
+    [appRecipes]
+  );
   const [searchQuery, setSearchQuery] = useState("");
   const [activeFilters, setActiveFilters] = useState<string[]>([]);
   const { favorites } = useFavorites();
@@ -80,7 +86,7 @@ export const RecipePickerModal = ({
       if ((babyAgeMonths ?? 0) >= 12 && rAge === "9-12 months") return true;
       return false;
     });
-  }, [babyAgeMonths, isTooYoungForSolids]);
+  }, [babyAgeMonths, isTooYoungForSolids, recipes]);
 
   const favoriteRecipes = useMemo(() => {
     return allowedRecipes.filter(r => Array.isArray(favorites) ? favorites.includes(r.id) : favorites.has?.(r.id));
@@ -138,7 +144,7 @@ export const RecipePickerModal = ({
     >
       <div className="relative w-16 h-16 rounded-lg overflow-hidden shrink-0">
         <img
-          src={getRecipeImage([recipe.id, recipe.title])}
+          src={recipe.image || getRecipeImage([recipe.id, recipe.title])}
           alt={recipe.title}
           loading="lazy"
           decoding="async"
@@ -272,7 +278,7 @@ export const RecipePickerModal = ({
                       className="relative aspect-square rounded-lg overflow-hidden group"
                     >
                       <img
-                        src={getRecipeImage([recipe.id, recipe.title])}
+                        src={recipe.image || getRecipeImage([recipe.id, recipe.title])}
                         alt={recipe.title}
                         loading="lazy"
                         decoding="async"

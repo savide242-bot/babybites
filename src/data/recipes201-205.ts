@@ -1,7 +1,3 @@
-import vegetableRisotto from "@/assets/recipes/vegetable-risotto.jpg";
-import miniFishFingers from "@/assets/recipes/mini-fish-fingers.jpg";
-import chickpeaCarrotPatties from "@/assets/recipes/chickpea-carrot-patties.jpg";
-import creamySpinachPasta from "@/assets/recipes/creamy-spinach-pasta.jpg";
 import bananaOatCookies from "@/assets/recipes/banana-oat-cookies.jpg";
 
 export const recipes201to205 = [
@@ -13,7 +9,7 @@ export const recipes201to205 = [
     category: "Lunch",
     prepTime: "35 minutes",
     servings: "4-5 servings",
-    image: vegetableRisotto,
+    image: "",
     ingredients: [
       "1/2 cup arborio rice",
       "2 cups low-sodium vegetable broth (warm)",
@@ -61,7 +57,7 @@ export const recipes201to205 = [
     category: "Dinner",
     prepTime: "30 minutes",
     servings: "4 servings (12-15 pieces)",
-    image: miniFishFingers,
+    image: "",
     ingredients: [
       "200g white fish fillet (cod, haddock, or tilapia)",
       "1/2 cup whole wheat breadcrumbs",
@@ -108,7 +104,7 @@ export const recipes201to205 = [
     category: "Lunch",
     prepTime: "25 minutes",
     servings: "4 servings (8-10 patties)",
-    image: chickpeaCarrotPatties,
+    image: "",
     ingredients: [
       "1 can (400g) chickpeas, drained and rinsed",
       "1 medium carrot, finely grated",
@@ -155,7 +151,7 @@ export const recipes201to205 = [
     category: "Dinner",
     prepTime: "20 minutes",
     servings: "3-4 servings",
-    image: creamySpinachPasta,
+    image: "",
     ingredients: [
       "1 cup small pasta shapes (stars, alphabets, or orzo)",
       "2 cups fresh baby spinach",

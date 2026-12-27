@@ -1,6 +1,7 @@
 import React, { useState, useMemo, useEffect, useRef } from "react";
 import { Link } from "react-router-dom";
-import { recipes, getMealCategory } from "@/data/recipes";
+import { recipes as staticRecipes, getMealCategory } from "@/data/recipes";
+import { useAppRecipes } from "@/hooks/useAppRecipes";
 import {
   Sparkles,
   Clock,
@@ -561,6 +562,12 @@ function generateCustomRecipe(
 }
 
 export const PantryHelper: React.FC = () => {
+  const { recipes: appRecipes } = useAppRecipes();
+  const recipes = useMemo(
+    () => (appRecipes && appRecipes.length > 0 ? appRecipes : staticRecipes),
+    [appRecipes]
+  );
+
   const [inputText, setInputText] = useState("");
   const [activeIngredients, setActiveIngredients] = useState<string[]>([]);
   const [selectedAge, setSelectedAge] = useState<string>("All");
@@ -660,7 +667,7 @@ export const PantryHelper: React.FC = () => {
       .filter((item): item is NonNullable<typeof item> => item !== null)
       .sort((a, b) => b.matchCount - a.matchCount || b.matchPercent - a.matchPercent)
       .slice(0, 30);
-  }, [activeIngredients, selectedAge]);
+  }, [activeIngredients, selectedAge, recipes]);
 
   const scrollToGeneratedCard = () => {
     setTimeout(() => {

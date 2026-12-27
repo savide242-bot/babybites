@@ -1,5 +1,3 @@
-import recipe311LentilSpinachSoup from "@/assets/recipes/lentil-soup.jpg";
-import recipe312BananaOatPancakes from "@/assets/recipes/banana-pancakes.jpg";
 import recipe313EggMuffins from "@/assets/recipes/egg-muffins.jpg";
 import recipe314AvocadoMangoSmoothieBowl from "@/assets/recipes/recipe-314-avocado-mango-smoothie-bowl.webp";
 import recipe315SweetPotatoApplePorridge from "@/assets/recipes/recipe-315-sweet-potato-apple-porridge.jpg";
@@ -113,7 +111,7 @@ export const recipes311to315 = [
     category: "Smoothie",
     prepTime: "5 min",
     servings: "1 bowl",
-    image: recipe314AvocadoMangoSmoothieBowl,
+    image: "",
     ingredients: [
       "1/2 ripe avocado",
       "1/2 cup frozen mango chunks",
