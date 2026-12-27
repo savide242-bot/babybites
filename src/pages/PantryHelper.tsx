@@ -1,52 +1,63 @@
-import React, { useState, useMemo, useEffect } from "react";
+import React, { useState, useMemo, useEffect, useRef } from "react";
 import { Link } from "react-router-dom";
-import { recipes, getMealCategory, Recipe } from "@/data/recipes";
-import { 
-  Send, Sparkles, Clock, ArrowRight, Refrigerator, X, Plus, 
-  ChefHat, Filter, Bookmark, BookmarkCheck, Trash2, ShieldCheck, 
-  Flame, CheckCircle2, AlertCircle, RefreshCw, BookOpen, Heart,
-  Utensils, Baby, Sparkle
+import { recipes, getMealCategory } from "@/data/recipes";
+import {
+  Sparkles,
+  Clock,
+  ArrowRight,
+  Refrigerator,
+  X,
+  Plus,
+  Bookmark,
+  Trash2,
+  Heart,
+  Wand2,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
 import { toast } from "sonner";
-import pantryHeroBanner from "@/assets/pantry-hero-banner.webp";
-import pantryEmptyBanner from "@/assets/pantry-empty-banner.webp";
+import customRecipeBgBaby from "@/assets/custom-recipe-bg-baby.webp";
+import {
+  CustomRecipeTemplateCard,
+  type CustomRecipeData,
+  type NutritionalBenefitRow,
+} from "@/components/recipes/CustomRecipeTemplateCard";
 
-
-export interface CustomGeneratedRecipe {
-  id: string;
-  title: string;
-  description: string;
-  ageGroup: string;
-  category: string;
-  prepTime: string;
-  cookTime: string;
-  servings: string;
-  ingredients: string[];
-  instructions: string[];
-  safetyTip: string;
-  selectedIngredients: string[];
-  unusedIngredients: string[];
-  pairingExplanation: string;
-  createdAt: string;
-}
+export type CustomGeneratedRecipe = CustomRecipeData;
+export type { NutritionalBenefitRow };
 
 export const SAVED_RECIPES_STORAGE_KEY = "babybites_saved_custom_recipes_v1";
 
 const POPULAR_PANTRY_STAPLES = [
-  { name: "avocado", label: "🥑 Avocado" },
-  { name: "sweet potato", label: "🍠 Sweet Potato" },
-  { name: "banana", label: "🍌 Banana" },
-  { name: "oats", label: "🌾 Oats" },
-  { name: "apple", label: "🍎 Apple" },
-  { name: "carrot", label: "🥕 Carrot" },
-  { name: "broccoli", label: "🥦 Broccoli" },
-  { name: "salmon", label: "🐟 Salmon" },
-  { name: "egg", label: "🥚 Egg" },
-  { name: "yogurt", label: "🥛 Yogurt" },
-  { name: "chicken", label: "🍗 Chicken" },
-  { name: "pumpkin", label: "🎃 Pumpkin" },
+  { name: "avocado", emoji: "🥑", label: "Avocado" },
+  { name: "sweet potato", emoji: "🍠", label: "Sweet Potato" },
+  { name: "banana", emoji: "🍌", label: "Banana" },
+  { name: "oats", emoji: "🌾", label: "Oats" },
+  { name: "apple", emoji: "🍎", label: "Apple" },
+  { name: "carrot", emoji: "🥕", label: "Carrot" },
+  { name: "broccoli", emoji: "🥦", label: "Broccoli" },
+  { name: "salmon", emoji: "🐟", label: "Salmon" },
+  { name: "egg", emoji: "🥚", label: "Egg" },
+  { name: "yogurt", emoji: "🥛", label: "Yogurt" },
+  { name: "chicken", emoji: "🍗", label: "Chicken" },
+  { name: "pumpkin", emoji: "🎃", label: "Pumpkin" },
+];
+
+const QUICK_COMBO_IDEAS = [
+  {
+    title: "Avocado & Banana Mash",
+    subtitle: "Creamy 6m+ first puree",
+    ingredients: ["avocado", "banana"],
+  },
+  {
+    title: "Sweet Potato & Carrot",
+    subtitle: "Vitamin-A savory lunch",
+    ingredients: ["sweet potato", "carrot"],
+  },
+  {
+    title: "Oats, Apple & Yogurt",
+    subtitle: "Warm nourishing breakfast",
+    ingredients: ["oats", "apple", "yogurt"],
+  },
 ];
 
 // Ingredient profiles for harmonious culinary clustering
@@ -172,13 +183,6 @@ function selectHarmoniousIngredients(ingredients: string[], variationIndex: numb
     mealType: chosen.mealType,
     explanation: chosen.explanation
   };
-}
-
-// Intelligent Culinary Generation Engine tailored for infant & toddler nutrition
-export interface NutritionalBenefitRow {
-  nutrient: string;
-  source: string;
-  benefit: string;
 }
 
 export function getNutritionalBenefitsTable(recipe: CustomGeneratedRecipe): NutritionalBenefitRow[] {
@@ -382,226 +386,6 @@ function generateCustomRecipe(
   };
 }
 
-interface BotanicalCustomRecipeCardProps {
-  recipe: CustomGeneratedRecipe;
-  isSaved?: boolean;
-  onSave?: (recipe: CustomGeneratedRecipe) => void;
-  onTryAnother?: () => void;
-  canTryAnother?: boolean;
-  onClose?: () => void;
-  onDelete?: () => void;
-}
-
-const BotanicalCustomRecipeCard: React.FC<BotanicalCustomRecipeCardProps> = ({
-  recipe,
-  isSaved,
-  onSave,
-  onTryAnother,
-  canTryAnother,
-  onClose,
-  onDelete,
-}) => {
-  const nutBenefits = getNutritionalBenefitsTable(recipe);
-
-  return (
-    <div className="rounded-[28px] sm:rounded-[32px] bg-white dark:bg-stone-900 border border-[#E8E4DA] dark:border-stone-800 shadow-[0_12px_40px_-10px_rgba(30,94,58,0.08)] p-5 sm:p-8 space-y-6 text-stone-900 dark:text-stone-100 animate-fade-in font-['Times_New_Roman',Times,serif]">
-      {/* Header bar */}
-      <div className="space-y-3 pb-5 border-b border-[#EBE8DF] dark:border-stone-800">
-        <div className="flex flex-wrap items-center justify-between gap-2 font-sans">
-          <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full text-xs font-bold tracking-wide uppercase bg-[#EAF5EE] dark:bg-emerald-950/80 text-[#1E5E3A] dark:text-emerald-300 border border-[#CCE0D2] dark:border-emerald-800">
-            <Sparkles className="w-3.5 h-3.5" />
-            {recipe.category || "Custom Recipe"} • {recipe.ageGroup}
-          </span>
-          <div className="flex items-center gap-2 text-xs font-semibold text-stone-500 dark:text-stone-400">
-            <span className="flex items-center gap-1"><Clock className="w-3.5 h-3.5 text-[#1E5E3A]" /> Prep: {recipe.prepTime}</span>
-            <span>•</span>
-            <span>Cook: {recipe.cookTime}</span>
-            <span>•</span>
-            <span>{recipe.servings}</span>
-          </div>
-        </div>
-
-        <h2 className="text-2xl sm:text-3xl font-['Times_New_Roman',Times,serif] font-bold text-stone-950 dark:text-stone-50 tracking-tight leading-tight">
-          {recipe.title}
-        </h2>
-
-        <p className="text-xs sm:text-sm text-stone-600 dark:text-stone-300 font-sans leading-relaxed">
-          {recipe.description}
-        </p>
-      </div>
-
-      {/* Harmonious Pediatric Pairing Callout */}
-      <div className="p-4 rounded-2xl bg-[#F4F9F5] dark:bg-emerald-950/30 border border-[#CCE0D2] dark:border-emerald-800 flex items-start gap-3">
-        <div className="w-8 h-8 rounded-full bg-[#EAF5EE] dark:bg-emerald-900/80 text-[#1E5E3A] dark:text-emerald-300 flex items-center justify-center shrink-0 mt-0.5 shadow-2xs">
-          <ChefHat className="w-4 h-4" />
-        </div>
-        <div className="space-y-0.5 text-xs sm:text-sm">
-          <span className="font-bold text-[#1E5E3A] dark:text-emerald-300 block font-sans">
-            Harmonious Pediatric Pairing
-          </span>
-          <p className="text-stone-700 dark:text-stone-300 leading-relaxed font-sans">
-            {recipe.pairingExplanation}
-          </p>
-        </div>
-      </div>
-
-      {/* Ingredients & Proportions */}
-      <div className="space-y-3">
-        <div className="flex items-center gap-2">
-          <div className="w-2 h-2 rounded-full bg-[#1E5E3A]" />
-          <h3 className="text-sm sm:text-base font-['Times_New_Roman',Times,serif] font-bold text-stone-950 dark:text-stone-100 uppercase tracking-wider">
-            Fresh Ingredients & Proportions
-          </h3>
-        </div>
-        <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
-          {recipe.ingredients.map((ing, i) => (
-            <div key={i} className="flex items-start gap-2.5 p-3 rounded-xl bg-[#FAF9F5] dark:bg-stone-800/60 border border-[#EBE8DF] dark:border-stone-700/70 text-xs sm:text-sm text-stone-800 dark:text-stone-200">
-              <CheckCircle2 className="w-4 h-4 text-[#1E5E3A] dark:text-emerald-400 shrink-0 mt-0.5" />
-              <span className="font-medium leading-snug font-sans">{ing}</span>
-            </div>
-          ))}
-        </div>
-      </div>
-
-      {/* Step-by-Step Preparation */}
-      <div className="space-y-3 pt-1">
-        <div className="flex items-center gap-2">
-          <div className="w-2 h-2 rounded-full bg-[#1E5E3A]" />
-          <h3 className="text-sm sm:text-base font-['Times_New_Roman',Times,serif] font-bold text-stone-950 dark:text-stone-100 uppercase tracking-wider">
-            Step-by-Step Preparation
-          </h3>
-        </div>
-        <div className="space-y-2.5">
-          {recipe.instructions.map((step, idx) => (
-            <div key={idx} className="flex items-start gap-3 p-3.5 rounded-xl bg-[#FAF9F5] dark:bg-stone-800/60 border border-[#EBE8DF] dark:border-stone-700/70 text-xs sm:text-sm text-stone-800 dark:text-stone-200">
-              <span className="w-6 h-6 rounded-full bg-[#1E5E3A] text-white text-xs font-bold flex items-center justify-center shrink-0 shadow-2xs font-['Times_New_Roman',Times,serif]">
-                {idx + 1}
-              </span>
-              <span className="flex-1 font-medium leading-relaxed font-sans pt-0.5">{step}</span>
-            </div>
-          ))}
-        </div>
-      </div>
-
-      {/* Nutritional Highlights Table */}
-      <div className="space-y-3 pt-1">
-        <div className="flex items-center gap-2">
-          <div className="w-2 h-2 rounded-full bg-[#1E5E3A]" />
-          <h3 className="text-sm sm:text-base font-['Times_New_Roman',Times,serif] font-bold text-stone-950 dark:text-stone-100 uppercase tracking-wider">
-            Nutritional Benefits for Baby
-          </h3>
-        </div>
-        <div className="overflow-x-auto rounded-2xl border border-[#E0DDD3] dark:border-stone-700 bg-white dark:bg-stone-900 shadow-2xs">
-          <table className="w-full text-left text-xs sm:text-sm font-sans">
-            <thead>
-              <tr className="bg-[#EAF5EE] dark:bg-emerald-950/70 text-[#1E5E3A] dark:text-emerald-300 border-b border-[#CCE0D2] dark:border-emerald-800">
-                <th className="py-2.5 px-4 font-bold uppercase tracking-wider text-[11px]">Key Nutrient</th>
-                <th className="py-2.5 px-4 font-bold uppercase tracking-wider text-[11px]">Primary Source</th>
-                <th className="py-2.5 px-4 font-bold uppercase tracking-wider text-[11px]">Pediatric Benefit</th>
-              </tr>
-            </thead>
-            <tbody className="divide-y divide-[#EBE8DF] dark:divide-stone-800">
-              {nutBenefits.map((row, idx) => (
-                <tr key={idx} className="hover:bg-[#FAF9F5] dark:hover:bg-stone-800/50 transition-colors">
-                  <td className="py-2.5 px-4 font-bold text-stone-900 dark:text-stone-100 text-xs sm:text-sm whitespace-nowrap">
-                    <span className="inline-flex items-center gap-1.5">
-                      <span className="text-[#1E5E3A] font-bold">✓</span>
-                      <span>{row.nutrient}</span>
-                    </span>
-                  </td>
-                  <td className="py-2.5 px-4 text-stone-700 dark:text-stone-300 font-semibold text-xs sm:text-sm">
-                    {row.source}
-                  </td>
-                  <td className="py-2.5 px-4 text-stone-600 dark:text-stone-400 text-xs sm:text-sm leading-snug">
-                    {row.benefit}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
-        </div>
-      </div>
-
-      {/* Pediatric Texture & Safety Guide */}
-      <div className="p-4 rounded-2xl bg-[#FFFDF5] dark:bg-amber-950/20 border border-[#F3C98B] dark:border-amber-800/60 flex items-start gap-3">
-        <ShieldCheck className="w-5 h-5 text-amber-700 dark:text-amber-400 shrink-0 mt-0.5" />
-        <div className="space-y-0.5 text-xs sm:text-sm">
-          <span className="font-bold text-amber-900 dark:text-amber-300 block font-sans">
-            Pediatric Texture & Safety Guide
-          </span>
-          <p className="text-stone-700 dark:text-stone-300 leading-relaxed italic font-sans">
-            "{recipe.safetyTip}"
-          </p>
-        </div>
-      </div>
-
-      {/* Action Buttons */}
-      <div className="pt-2 flex flex-col sm:flex-row items-center justify-between gap-3 font-sans">
-        {onClose ? (
-          <Button
-            variant="outline"
-            size="sm"
-            onClick={onClose}
-            className="w-full sm:w-auto rounded-full text-xs h-10 px-5 border-[#EBE8DF] text-[#1E5E3A] hover:bg-emerald-50 cursor-pointer"
-          >
-            <ArrowRight className="w-3.5 h-3.5 rotate-180 mr-1.5" />
-            Back to Saved Recipes
-          </Button>
-        ) : <div />}
-
-        <div className="flex items-center gap-2 w-full sm:w-auto justify-end">
-          {canTryAnother && onTryAnother && (
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={onTryAnother}
-              className="rounded-full text-xs h-10 px-4 border-stone-300 dark:border-stone-700 text-stone-700 dark:text-stone-200 hover:text-[#1E5E3A] cursor-pointer"
-            >
-              <RefreshCw className="w-3.5 h-3.5 mr-1.5" />
-              Try Another Variation
-            </Button>
-          )}
-
-          {onSave && (
-            <Button
-              onClick={() => onSave(recipe)}
-              className={`rounded-full text-xs font-bold uppercase tracking-wider px-6 h-10 shadow-xs flex items-center justify-center gap-2 cursor-pointer transition-all ${
-                isSaved
-                  ? "bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-300 hover:bg-emerald-200 cursor-default"
-                  : "bg-[#1E5E3A] hover:bg-[#16482c] text-white"
-              }`}
-            >
-              {isSaved ? (
-                <>
-                  <BookmarkCheck className="w-4 h-4 text-emerald-700 dark:text-emerald-400" />
-                  <span>Saved to Book ✓</span>
-                </>
-              ) : (
-                <>
-                  <Bookmark className="w-4 h-4" />
-                  <span>Save to Recipe Book</span>
-                </>
-              )}
-            </Button>
-          )}
-
-          {onDelete && (
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={onDelete}
-              className="rounded-full text-xs h-10 px-4 border-red-200 text-red-600 hover:bg-red-50 hover:text-red-700 dark:hover:bg-red-950/40 cursor-pointer"
-            >
-              <Trash2 className="w-3.5 h-3.5 mr-1.5" />
-              Delete
-            </Button>
-          )}
-        </div>
-      </div>
-    </div>
-  );
-};
-
 export const PantryHelper: React.FC = () => {
   const [inputText, setInputText] = useState("");
   const [activeIngredients, setActiveIngredients] = useState<string[]>([]);
@@ -609,9 +393,9 @@ export const PantryHelper: React.FC = () => {
   const [activeTab, setActiveTab] = useState<"search" | "saved">("search");
   const [variationCount, setVariationCount] = useState(0);
 
-  // Generated Recipe state
   const [generatedRecipe, setGeneratedRecipe] = useState<CustomGeneratedRecipe | null>(null);
   const [isGenerating, setIsGenerating] = useState(false);
+  const generatedCardRef = useRef<HTMLDivElement | null>(null);
 
   // Saved Recipes collection
   const [openedSavedRecipeId, setOpenedSavedRecipeId] = useState<string | null>(null);
@@ -638,7 +422,6 @@ export const PantryHelper: React.FC = () => {
     if (e) e.preventDefault();
     if (!inputText.trim()) return;
 
-    // Split by commas, "and", "e", or newlines
     const rawItems = inputText
       .split(/[,;\n]|(?:\band\b)|(?:\be\b)/i)
       .map((item) => item.trim().toLowerCase())
@@ -646,14 +429,17 @@ export const PantryHelper: React.FC = () => {
 
     if (rawItems.length === 0) return;
 
-    setActiveIngredients((prev) => {
-      const set = new Set([...prev, ...rawItems]);
-      return Array.from(set);
-    });
-
+    setActiveIngredients((prev) => Array.from(new Set([...prev, ...rawItems])));
     setInputText("");
     setGeneratedRecipe(null);
-    toast.success(`Added ${rawItems.length} ingredient(s) to your pantry!`);
+    toast.success(`Added ${rawItems.length} ingredient(s)`);
+  };
+
+  const toggleStaple = (name: string) => {
+    setActiveIngredients((prev) =>
+      prev.includes(name) ? prev.filter((i) => i !== name) : [...prev, name]
+    );
+    setGeneratedRecipe(null);
   };
 
   const removeIngredient = (ing: string) => {
@@ -666,8 +452,7 @@ export const PantryHelper: React.FC = () => {
     setGeneratedRecipe(null);
   };
 
-  // Match existing recipes from database
-  // MANDATORY REQUIREMENT: Must match AT LEAST 2 ingredients (matchedCount >= 2)!
+  // Match existing recipes from database (at least 2 ingredients)
   const matchedRecipes = useMemo(() => {
     if (activeIngredients.length === 0) return [];
 
@@ -676,17 +461,12 @@ export const PantryHelper: React.FC = () => {
         const ingredientsText = recipe.ingredients.join(" ").toLowerCase();
         const recipeTitle = recipe.title.toLowerCase();
 
-        // Check which ingredients match
-        const matched = activeIngredients.filter((ing) => {
-          return ingredientsText.includes(ing) || recipeTitle.includes(ing);
-        });
-
+        const matched = activeIngredients.filter(
+          (ing) => ingredientsText.includes(ing) || recipeTitle.includes(ing)
+        );
         const matchCount = matched.length;
-
-        // STRICT RULE: At least 2 ingredients from the recipe must match!
         if (matchCount < 2) return null;
 
-        // Age filter check
         if (selectedAge !== "All") {
           const recAge = recipe.ageGroup.toLowerCase();
           const target = selectedAge.toLowerCase();
@@ -700,153 +480,190 @@ export const PantryHelper: React.FC = () => {
 
         const totalRecipeIngs = recipe.ingredients.length;
         const matchPercent = Math.min(100, Math.round((matchCount / Math.min(totalRecipeIngs, 4)) * 100));
+        const missing = recipe.ingredients
+          .filter((item) => {
+            const lower = item.toLowerCase();
+            return !matched.some((m) => lower.includes(m));
+          })
+          .slice(0, 3);
 
-        // Find missing ingredients
-        const missing = recipe.ingredients.filter((item) => {
-          const lower = item.toLowerCase();
-          return !matched.some((m) => lower.includes(m));
-        }).slice(0, 3);
-
-        return {
-          recipe,
-          matchCount,
-          matchPercent,
-          matched,
-          missing,
-        };
+        return { recipe, matchCount, matchPercent, matched, missing };
       })
       .filter((item): item is NonNullable<typeof item> => item !== null)
       .sort((a, b) => b.matchCount - a.matchCount || b.matchPercent - a.matchPercent)
       .slice(0, 30);
   }, [activeIngredients, selectedAge]);
 
-  // Generate Custom Recipe with harmonious pairing logic
-  const handleTriggerGenerate = (variation: number = 0) => {
-    if (activeIngredients.length === 0) {
-      toast.error("Please add at least 1 ingredient first.");
+  const scrollToGeneratedCard = () => {
+    setTimeout(() => {
+      generatedCardRef.current?.scrollIntoView({ behavior: "smooth", block: "start" });
+    }, 80);
+  };
+
+  // Generate Custom Recipe with optional explicit ingredient list (for 1-tap combos)
+  const handleTriggerGenerate = (variation: number = 0, overrideIngredients?: string[]) => {
+    const list = overrideIngredients ?? activeIngredients;
+    if (list.length === 0) {
+      toast.error("Please tap or add at least 1 ingredient first.");
       return;
+    }
+
+    if (overrideIngredients) {
+      setActiveIngredients(overrideIngredients);
     }
 
     setIsGenerating(true);
     setTimeout(() => {
-      const generated = generateCustomRecipe(activeIngredients, selectedAge, variation);
+      const generated = generateCustomRecipe(list, selectedAge, variation);
       setGeneratedRecipe(generated);
       setIsGenerating(false);
       setVariationCount(variation);
-      toast.success("✨ Crafted a balanced, loving recipe for your baby!");
-    }, 500);
+      toast.success("✨ Custom recipe created!");
+      scrollToGeneratedCard();
+    }, 350);
   };
 
   // Save generated recipe to collection
   const handleSaveRecipe = (recipeToSave: CustomGeneratedRecipe) => {
-    const alreadySaved = savedRecipes.some(r => r.id === recipeToSave.id || r.title === recipeToSave.title);
+    const alreadySaved = savedRecipes.some(
+      (r) => r.id === recipeToSave.id || r.title === recipeToSave.title
+    );
     if (alreadySaved) {
-      toast.info("This recipe is already in your saved collection!");
+      toast.info("This recipe is already saved in your book!");
       return;
     }
 
-    setSavedRecipes(prev => [recipeToSave, ...prev]);
-    toast.success("🎉 Recipe saved to your personal collection!");
+    setSavedRecipes((prev) => [recipeToSave, ...prev]);
+    toast.success("🎉 Recipe saved to your Recipe Book!");
   };
 
   const handleDeleteSavedRecipe = (id: string) => {
-    setSavedRecipes(prev => prev.filter(r => r.id !== id));
+    setSavedRecipes((prev) => prev.filter((r) => r.id !== id));
     if (openedSavedRecipeId === id) {
       setOpenedSavedRecipeId(null);
     }
-    toast.success("Recipe removed from saved collection.");
+    toast.success("Recipe removed from saved list.");
   };
 
-  const isCurrentGeneratedSaved = generatedRecipe 
-    ? savedRecipes.some(r => r.id === generatedRecipe.id || r.title === generatedRecipe.title)
+  const isCurrentGeneratedSaved = generatedRecipe
+    ? savedRecipes.some((r) => r.id === generatedRecipe.id || r.title === generatedRecipe.title)
     : false;
 
   return (
     <div className="min-h-screen bg-[#FAF9F5] dark:bg-[#121614] pb-24 pt-3 sm:pt-5 px-3.5 sm:px-5 w-full max-w-2xl mx-auto min-w-0 overflow-x-hidden text-stone-900 dark:text-stone-100 transition-colors">
-      {/* Warm Loving Header */}
-      <div className="mb-6 w-full min-w-0">
-        <div className="flex items-center justify-between mb-2">
-          <span className="inline-flex items-center gap-1.5 text-[11px] font-bold tracking-wider uppercase px-2.5 py-0.5 rounded-full bg-[#EAF5EE] dark:bg-emerald-950/70 text-[#1E5E3A] dark:text-emerald-300 border border-[#CCE0D2] dark:border-emerald-800/60 shadow-2xs">
-            <Heart className="w-3 h-3 text-rose-500 fill-rose-500" />
-            <span>Nourished With Love</span>
+      {/* Clean Editorial Header Card */}
+      <div className="rounded-[24px] bg-white dark:bg-stone-900 border border-[#EBE8DF] dark:border-stone-800 p-4 sm:p-5 shadow-[0_6px_24px_-8px_rgba(30,94,58,0.08)] mb-4">
+        <div className="flex items-center justify-between gap-2 mb-3">
+          <span className="inline-flex items-center gap-1.5 text-[10px] font-bold tracking-wider uppercase px-2.5 py-1 rounded-full bg-[#EAF5EE] dark:bg-emerald-950/70 text-[#1E5E3A] dark:text-emerald-300 border border-[#CCE0D2] dark:border-emerald-800/60">
+            <Refrigerator className="w-3 h-3 text-[#1E5E3A] dark:text-emerald-400" />
+            <span>Pantry Helper</span>
           </span>
-          {savedRecipes.length > 0 && (
+
+          <div className="inline-flex items-center rounded-full bg-[#FAF9F5] dark:bg-stone-800 border border-[#EBE8DF] dark:border-stone-700 p-0.5">
             <button
-              onClick={() => setActiveTab(activeTab === "saved" ? "search" : "saved")}
-              className="inline-flex items-center gap-1.5 text-xs font-semibold text-[#1E5E3A] dark:text-emerald-400 bg-white dark:bg-stone-800 px-3 py-1 rounded-full border border-[#EBE8DF] dark:border-stone-700 shadow-2xs hover:bg-[#F3F6F3] dark:hover:bg-stone-700 transition-all cursor-pointer"
+              type="button"
+              onClick={() => {
+                setActiveTab("search");
+                setOpenedSavedRecipeId(null);
+              }}
+              className={`px-3 py-1 rounded-full text-[11px] font-semibold transition-all cursor-pointer ${
+                activeTab === "search"
+                  ? "bg-[#1E5E3A] text-white shadow-2xs"
+                  : "text-stone-600 dark:text-stone-300 hover:text-[#1E5E3A]"
+              }`}
             >
-              <Bookmark className="w-3.5 h-3.5 text-[#48B774]" />
-              <span>{activeTab === "saved" ? "Back to Pantry" : `Saved (${savedRecipes.length})`}</span>
+              Kitchen
             </button>
-          )}
+            <button
+              type="button"
+              onClick={() => setActiveTab("saved")}
+              className={`inline-flex items-center gap-1 px-3 py-1 rounded-full text-[11px] font-semibold transition-all cursor-pointer ${
+                activeTab === "saved"
+                  ? "bg-[#1E5E3A] text-white shadow-2xs"
+                  : "text-stone-600 dark:text-stone-300 hover:text-[#1E5E3A]"
+              }`}
+            >
+              <Bookmark className="w-3 h-3" />
+              <span>Saved ({savedRecipes.length})</span>
+            </button>
+          </div>
         </div>
 
-        {/* High-End Responsive Photographic Hero Banner */}
-        <div className="rounded-[24px] sm:rounded-[32px] overflow-hidden shadow-md border border-[#EBE8DF] dark:border-stone-800 mb-4 bg-white dark:bg-stone-900 transition-all">
+        <div className="flex items-center justify-between gap-3">
+          <div className="min-w-0">
+            <h1 className="text-[22px] sm:text-2xl font-serif font-bold text-[#184D30] dark:text-stone-100 tracking-tight leading-tight">
+              What&rsquo;s in your kitchen today?
+            </h1>
+            <p className="text-xs text-stone-500 dark:text-stone-400 mt-1 leading-relaxed">
+              Select what you have at home and turn it into a baby-safe meal in one tap.
+            </p>
+          </div>
+
           <img
-            src={pantryHeroBanner}
-            alt="What's in your pantry today? Nourishing Kitchen Companion"
-            className="w-full h-auto object-cover block rounded-[24px] sm:rounded-[32px] hover:scale-[1.005] transition-transform duration-300"
-            loading="eager"
+            src={customRecipeBgBaby}
+            alt="Happy baby eating"
+            className="w-14 h-14 sm:w-16 sm:h-16 rounded-2xl object-cover shrink-0 border border-[#EBE8DF] dark:border-stone-700 shadow-2xs"
           />
         </div>
       </div>
 
-      {/* Main Tab Navigation: Saved vs Search */}
+      {/* Main Content */}
       {activeTab === "saved" ? (
-        /* SAVED RECIPES TAB */
+        /* SAVED RECIPES VIEW */
         <div className="space-y-4 animate-fade-in">
-          <div className="flex items-center justify-between mb-2">
+          <div className="flex items-center justify-between px-1">
             <h2 className="text-base sm:text-lg font-serif font-bold text-[#1E5E3A] dark:text-emerald-400 flex items-center gap-2">
-              <Bookmark className="w-5 h-5 text-[#48B774]" /> 
-              <span>Your Saved Custom Recipes ({savedRecipes.length})</span>
+              <Bookmark className="w-4 h-4 text-[#48B774]" />
+              <span>Saved Custom Recipes ({savedRecipes.length})</span>
             </h2>
             <Button
               size="sm"
               variant="outline"
-              onClick={() => setActiveTab("search")}
-              className="rounded-full text-xs h-8 border-[#EBE8DF] dark:border-stone-700 text-forest dark:text-emerald-400"
+              onClick={() => {
+                setActiveTab("search");
+                setOpenedSavedRecipeId(null);
+              }}
+              className="rounded-full text-xs h-8 border-[#EBE8DF] dark:border-stone-700 text-[#1E5E3A] dark:text-emerald-400"
             >
-              Find More Recipes
+              + Create New
             </Button>
           </div>
 
           {savedRecipes.length === 0 ? (
-            <div className="p-8 text-center bg-white dark:bg-stone-900 rounded-[28px] border border-[#EBE8DF] dark:border-stone-800 shadow-xs">
-              <Bookmark className="w-10 h-10 mx-auto text-gray-300 dark:text-stone-600 mb-2" />
-              <p className="text-sm font-serif font-bold text-gray-800 dark:text-stone-200">No saved recipes yet</p>
-              <p className="text-xs text-gray-500 dark:text-stone-400 mt-1 max-w-sm mx-auto">
-                When custom recipes are formulated with your pantry ingredients, tap "Save to Recipe Book" to preserve them here in your personal collection.
+            <div className="p-8 text-center bg-white dark:bg-stone-900 rounded-[24px] border border-[#EBE8DF] dark:border-stone-800 shadow-xs">
+              <Bookmark className="w-9 h-9 mx-auto text-stone-300 dark:text-stone-600 mb-2" />
+              <p className="text-sm font-serif font-bold text-stone-800 dark:text-stone-200">
+                No saved recipes yet
+              </p>
+              <p className="text-xs text-stone-500 dark:text-stone-400 mt-1 max-w-xs mx-auto">
+                Create a recipe from your pantry ingredients and tap &ldquo;Save to Recipe Book&rdquo; to keep it here.
               </p>
             </div>
           ) : openedSavedRecipeId === null ? (
-            /* CLOSED NUMBERED LIST FORMAT (1-, 2-, ...) - Does not stretch page down */
             <div className="space-y-2.5 font-sans animate-fade-in">
-              <p className="text-xs text-stone-500 dark:text-stone-400 mb-1 px-1">
-                Tap any recipe name to view its full preparation guide:
-              </p>
               {savedRecipes.map((rec, idx) => (
                 <div
                   key={rec.id}
                   onClick={() => setOpenedSavedRecipeId(rec.id)}
-                  className="flex items-center justify-between p-3.5 sm:p-4 rounded-[20px] bg-white hover:bg-emerald-50/40 dark:bg-stone-900 dark:hover:bg-stone-850 border border-[#EBE8DF] dark:border-stone-800 shadow-2xs hover:shadow-xs transition-all duration-200 cursor-pointer group"
+                  className="flex items-center justify-between p-3.5 rounded-2xl bg-white hover:bg-[#F6FAF7] dark:bg-stone-900 dark:hover:bg-stone-800 border border-[#EBE8DF] dark:border-stone-800 shadow-2xs transition-all cursor-pointer group"
                 >
                   <div className="flex items-center gap-3 min-w-0 flex-1">
-                    <span className="w-8 h-8 rounded-full bg-[#1E5E3A] text-white font-bold text-xs flex items-center justify-center shrink-0 shadow-2xs">
+                    <span className="w-8 h-8 rounded-full bg-[#1E5E3A] text-white font-bold text-xs flex items-center justify-center shrink-0">
                       {idx + 1}
                     </span>
                     <div className="min-w-0 flex-1">
                       <h4 className="font-bold text-xs sm:text-sm text-stone-900 dark:text-stone-100 group-hover:text-[#1E5E3A] dark:group-hover:text-emerald-400 transition-colors truncate">
-                        {idx + 1}- {rec.title}
+                        {rec.title}
                       </h4>
                       <p className="text-[11px] text-stone-500 dark:text-stone-400 truncate mt-0.5">
-                        {rec.category || "Custom Recipe"} • {rec.ageGroup}
+                        {rec.category || "Custom Recipe"} &bull; {rec.ageGroup}
                       </p>
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-2 shrink-0 ml-2">
+                  <div className="flex items-center gap-1.5 shrink-0 ml-2">
                     <button
+                      type="button"
                       onClick={(e) => {
                         e.stopPropagation();
                         handleDeleteSavedRecipe(rec.id);
@@ -856,324 +673,317 @@ export const PantryHelper: React.FC = () => {
                     >
                       <Trash2 className="w-4 h-4" />
                     </button>
-                    <span className="text-xs font-semibold text-[#1E5E3A] dark:text-emerald-400 hidden sm:inline">
-                      Open recipe →
-                    </span>
                     <ArrowRight className="w-4 h-4 text-stone-400 group-hover:text-[#1E5E3A] group-hover:translate-x-0.5 transition-all" />
                   </div>
                 </div>
               ))}
             </div>
           ) : (
-            /* OPENED SINGLE RECIPE CARD */
             (() => {
-              const rec = savedRecipes.find((r) => r.id === openedSavedRecipeId) || savedRecipes[0];
+              const rec =
+                savedRecipes.find((r) => r.id === openedSavedRecipeId) ||
+                savedRecipes[0];
               if (!rec) return null;
-              const nutBenefits = getNutritionalBenefitsTable(rec);
-
               return (
-                <div className="space-y-4 animate-fade-in">
-                  <BotanicalCustomRecipeCard
-                    recipe={rec}
-                    isSaved={true}
-                    onClose={() => setOpenedSavedRecipeId(null)}
-                    onDelete={() => handleDeleteSavedRecipe(rec.id)}
-                  />
-                </div>
+                <CustomRecipeTemplateCard
+                  recipe={rec}
+                  nutritionalBenefits={getNutritionalBenefitsTable(rec)}
+                  isSaved={true}
+                  topBadgeRight="Saved Recipe"
+                  closeLabel="Back to Saved Recipes"
+                  onClose={() => setOpenedSavedRecipeId(null)}
+                  onDelete={() => handleDeleteSavedRecipe(rec.id)}
+                />
               );
             })()
           )}
         </div>
       ) : (
-        /* SEARCH & PROCESS TAB */
+        /* KITCHEN BUILDER & RESULTS */
         <>
-          {/* Conversational Loving Input Card */}
-          <div className="bg-white dark:bg-stone-900 rounded-[24px] sm:rounded-[28px] border border-[#EBE8DF] dark:border-stone-800 p-4 sm:p-5 shadow-[0_8px_30px_-6px_rgba(30,94,58,0.08)] mb-5 w-full min-w-0 overflow-hidden">
-            <div className="flex items-center justify-between mb-2">
-              <label htmlFor="pantry-input" className="block text-xs font-bold uppercase tracking-wider text-[#1E5E3A] dark:text-emerald-400">
-                Ingredients You Have On Hand
-              </label>
-              {activeIngredients.length > 0 && (
-                <span className="text-[11px] font-semibold text-[#1E5E3A] dark:text-emerald-400 bg-[#EAF5EE] dark:bg-emerald-950/70 px-2 py-0.5 rounded-full">
-                  {activeIngredients.length} item{activeIngredients.length > 1 ? "s" : ""} in pantry
-                </span>
-              )}
-            </div>
+          <div className="bg-white dark:bg-stone-900 rounded-[24px] border border-[#EBE8DF] dark:border-stone-800 p-4 sm:p-5 shadow-[0_6px_24px_-8px_rgba(30,94,58,0.06)] mb-5 space-y-4">
+            {/* Step 1: Type or Add Ingredient */}
+            <div>
+              <div className="flex items-center justify-between mb-2">
+                <label
+                  htmlFor="pantry-input"
+                  className="text-[11px] font-bold uppercase tracking-wider text-[#1E5E3A] dark:text-emerald-400"
+                >
+                  1. Pick or Type Ingredients
+                </label>
+                {activeIngredients.length > 0 && (
+                  <button
+                    type="button"
+                    onClick={clearAll}
+                    className="text-[11px] font-semibold text-stone-400 hover:text-red-500 transition-colors cursor-pointer"
+                  >
+                    Clear all ({activeIngredients.length})
+                  </button>
+                )}
+              </div>
 
-            <form onSubmit={handleAddFromInput} className="relative w-full min-w-0">
-              <div className="relative flex items-center w-full min-w-0">
+              <form onSubmit={handleAddFromInput} className="relative flex items-center w-full">
                 <input
                   id="pantry-input"
                   type="text"
                   value={inputText}
                   onChange={(e) => setInputText(e.target.value)}
-                  placeholder="Type ingredients here (e.g. oats, banana, mango, sweet potato)..."
-                  className="w-full min-w-0 h-12 sm:h-13 pl-4 pr-24 rounded-full border border-[#D5D0C3] dark:border-stone-700 bg-[#FAF9F5] dark:bg-stone-800/60 text-xs sm:text-sm text-gray-800 dark:text-stone-100 placeholder-gray-400 dark:placeholder-stone-500 focus:outline-none focus:ring-2 focus:ring-[#48B774] focus:bg-white dark:focus:bg-stone-800 transition-all shadow-inner"
+                  placeholder="Type ingredients (e.g. oats, banana, avocado)..."
+                  className="w-full h-11 pl-4 pr-20 rounded-2xl border border-[#DFDBD0] dark:border-stone-700 bg-[#FAF9F5] dark:bg-stone-800/60 text-xs sm:text-sm text-stone-800 dark:text-stone-100 placeholder-stone-400 dark:placeholder-stone-500 focus:outline-none focus:ring-2 focus:ring-[#1E5E3A]/30 focus:border-[#1E5E3A] focus:bg-white dark:focus:bg-stone-800 transition-all"
                 />
                 <button
                   type="submit"
                   disabled={!inputText.trim()}
-                  className="absolute right-1.5 top-1/2 -translate-y-1/2 inline-flex items-center gap-1.5 px-3.5 py-2 rounded-full bg-[#1E5E3A] hover:bg-[#16482c] disabled:opacity-40 disabled:cursor-not-allowed text-white text-xs font-bold shadow-xs transition-all active:scale-95 shrink-0 cursor-pointer"
+                  className="absolute right-1.5 top-1/2 -translate-y-1/2 inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-[#1E5E3A] hover:bg-[#16482c] disabled:opacity-40 disabled:cursor-not-allowed text-white text-xs font-bold transition-all cursor-pointer"
                 >
+                  <Plus className="w-3.5 h-3.5" />
                   <span>Add</span>
-                  <Send className="w-3 h-3" />
                 </button>
-              </div>
-              <p className="text-[11px] text-gray-500 dark:text-stone-400 mt-1.5 px-1 leading-snug">
-                Type ingredients separated by commas (e.g. <em>oats, banana, mango, orange</em>).
-              </p>
-            </form>
-
-            {/* Quick Tap Organic Staples */}
-            <div className="mt-3.5 pt-3 border-t border-[#F1EFEA] dark:border-stone-800">
-              <span className="text-[11px] font-bold uppercase tracking-wider text-stone-500 dark:text-stone-400 block mb-2">
-                Quick-Tap Pantry Staples:
-              </span>
-              <div className="flex flex-wrap gap-1.5 sm:gap-2">
-                {POPULAR_PANTRY_STAPLES.map((staple) => {
-                  const isSelected = activeIngredients.includes(staple.name);
-                  return (
-                    <button
-                      key={staple.name}
-                      type="button"
-                      onClick={() => {
-                        if (isSelected) {
-                          removeIngredient(staple.name);
-                        } else {
-                          setActiveIngredients((prev) => [...prev, staple.name]);
-                          setGeneratedRecipe(null);
-                        }
-                      }}
-                      className={`px-3 py-1.5 rounded-full text-xs font-semibold transition-all cursor-pointer flex items-center gap-1 ${
-                        isSelected
-                          ? "bg-[#1E5E3A] text-white shadow-xs"
-                          : "bg-[#FAF9F5] hover:bg-[#EAF5EE] dark:bg-stone-800 dark:hover:bg-stone-700 text-stone-700 dark:text-stone-200 border border-[#E0DDD3] dark:border-stone-700"
-                      }`}
-                    >
-                      <span>{staple.label}</span>
-                      {isSelected && <span className="text-emerald-200 text-xs ml-0.5">✓</span>}
-                    </button>
-                  );
-                })}
-              </div>
+              </form>
             </div>
 
-            {/* Active Ingredients Tags */}
-            {activeIngredients.length > 0 && (
-              <div className="mt-4 pt-3.5 border-t border-[#F1EFEA] dark:border-stone-800 w-full min-w-0">
-                <div className="flex items-center justify-between mb-2">
-                  <span className="text-xs font-bold text-gray-700 dark:text-stone-300">
-                    Your Selected Ingredients ({activeIngredients.length}):
-                  </span>
-                  <button
-                    onClick={clearAll}
-                    className="text-xs text-gray-400 hover:text-red-500 font-medium transition-colors cursor-pointer"
-                  >
-                    Clear all
-                  </button>
-                </div>
-
-                <div className="flex flex-wrap gap-1.5 sm:gap-2 w-full min-w-0">
-                  {activeIngredients.map((ing) => (
+            {/* Selected Custom Ingredients Bar (shown cleanly when any custom item is added) */}
+            {activeIngredients.some(
+              (ing) => !POPULAR_PANTRY_STAPLES.some((s) => s.name === ing)
+            ) && (
+              <div className="flex flex-wrap gap-1.5">
+                {activeIngredients
+                  .filter((ing) => !POPULAR_PANTRY_STAPLES.some((s) => s.name === ing))
+                  .map((ing) => (
                     <span
                       key={ing}
-                      className="inline-flex items-center gap-1.5 px-2.5 sm:px-3 py-1 sm:py-1.5 rounded-full bg-[#EAF5EE] dark:bg-emerald-950/70 text-[#1E5E3A] dark:text-emerald-300 border border-[#CCE0D2] dark:border-emerald-800/70 text-xs font-semibold shadow-2xs animate-fade-in"
+                      className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#EAF5EE] dark:bg-emerald-950/70 text-[#1E5E3A] dark:text-emerald-300 border border-[#CCE0D2] dark:border-emerald-800/70 text-xs font-semibold"
                     >
                       <span className="capitalize">{ing}</span>
                       <button
+                        type="button"
                         onClick={() => removeIngredient(ing)}
-                        className="w-4 h-4 rounded-full hover:bg-forest/10 flex items-center justify-center text-gray-400 hover:text-forest transition-colors cursor-pointer"
+                        className="w-3.5 h-3.5 rounded-full hover:bg-black/10 flex items-center justify-center cursor-pointer"
                         aria-label={`Remove ${ing}`}
                       >
-                        <X className="w-3 h-3" />
+                        <X className="w-2.5 h-2.5" />
                       </button>
                     </span>
                   ))}
-                </div>
               </div>
             )}
 
+            {/* Symmetrical 3-Column Quick-Tap Staples Grid */}
+            <div className="grid grid-cols-3 sm:grid-cols-4 gap-2">
+              {POPULAR_PANTRY_STAPLES.map((staple) => {
+                const isSelected = activeIngredients.includes(staple.name);
+                return (
+                  <button
+                    key={staple.name}
+                    type="button"
+                    onClick={() => toggleStaple(staple.name)}
+                    className={`h-10 px-2 rounded-xl text-xs font-semibold transition-all cursor-pointer flex items-center justify-center gap-1.5 border ${
+                      isSelected
+                        ? "bg-[#1E5E3A] text-white border-[#1E5E3A] shadow-xs"
+                        : "bg-[#FAF9F5] hover:bg-[#EAF5EE] dark:bg-stone-800/80 dark:hover:bg-stone-700 text-stone-700 dark:text-stone-200 border-[#EAE5D9] dark:border-stone-700"
+                    }`}
+                  >
+                    <span className="text-sm leading-none shrink-0">{staple.emoji}</span>
+                    <span className="truncate">{staple.label}</span>
+                  </button>
+                );
+              })}
             </div>
 
-          {/* Age Filter Tabs */}
-          <div className="mb-5 flex items-center gap-1.5 sm:gap-2 overflow-x-auto pb-1 no-scrollbar w-full max-w-full min-w-0">
-            <span className="text-xs font-bold text-[#1E5E3A] dark:text-emerald-400 shrink-0 mr-1 flex items-center gap-1">
-              <Filter className="w-3.5 h-3.5" /> Stage:
-            </span>
-            {[
-              { id: "All", label: "👶 All Ages" },
-              { id: "6-8", label: "6–8m Purees" },
-              { id: "9-11", label: "9–11m Mashes" },
-              { id: "12-23", label: "12–23m Finger Food" },
-              { id: "24", label: "24+m Family" },
-            ].map((tab) => (
-              <button
-                key={tab.id}
-                onClick={() => setSelectedAge(tab.id)}
-                className={`shrink-0 px-3 py-1 rounded-full text-xs font-semibold whitespace-nowrap transition-all cursor-pointer ${
-                  selectedAge === tab.id
-                    ? "bg-[#1E5E3A] text-white shadow-xs font-bold"
-                    : "bg-white dark:bg-stone-800 text-gray-600 dark:text-stone-300 border border-[#EBE8DF] dark:border-stone-700 hover:bg-gray-50 dark:hover:bg-stone-700"
-                }`}
-              >
-                {tab.label}
-              </button>
-            ))}
-          </div>
+            {/* Step 2: Baby Age Stage */}
+            <div className="pt-3 border-t border-[#F3F0E8] dark:border-stone-800">
+              <span className="block text-[11px] font-bold uppercase tracking-wider text-stone-500 dark:text-stone-400 mb-2">
+                2. Baby&rsquo;s Stage
+              </span>
+              <div className="flex items-center gap-1.5 overflow-x-auto pb-0.5 no-scrollbar">
+                {[
+                  { id: "All", label: "All Ages" },
+                  { id: "6-8", label: "6–8m Purees" },
+                  { id: "9-11", label: "9–11m Mashes" },
+                  { id: "12-23", label: "12–23m Finger Food" },
+                  { id: "24", label: "24+m Family" },
+                ].map((tab) => (
+                  <button
+                    key={tab.id}
+                    type="button"
+                    onClick={() => setSelectedAge(tab.id)}
+                    className={`shrink-0 px-3 py-1.5 rounded-full text-xs font-semibold whitespace-nowrap transition-all cursor-pointer border ${
+                      selectedAge === tab.id
+                        ? "bg-[#1E5E3A] text-white border-[#1E5E3A] shadow-2xs"
+                        : "bg-[#FAF9F5] dark:bg-stone-800 text-stone-600 dark:text-stone-300 border-[#EBE8DF] dark:border-stone-700 hover:bg-[#EAF5EE]/60"
+                    }`}
+                  >
+                    {tab.label}
+                  </button>
+                ))}
+              </div>
+            </div>
 
-          {/* GENERATE CUSTOM RECIPE CTA - HIGH-END PROFESSIONAL CLEAN DESIGN */}
-          {activeIngredients.length > 0 && (
-            <div className="mb-6 p-5 sm:p-6 rounded-[24px] bg-[#FAF8F5] dark:bg-stone-900 border border-[#E2DDCF] dark:border-stone-800 shadow-[0_4px_20px_-4px_rgba(0,0,0,0.05)] relative overflow-hidden font-sans">
-              <div className="flex flex-col sm:flex-row items-start sm:items-center justify-between gap-4">
-                <div className="flex-1">
-                  <span className="text-[10px] sm:text-[11px] uppercase tracking-wider font-bold text-[#1E5E3A] dark:text-emerald-400 block mb-1">
-                    Pediatric Culinary Formulation • Stage-Balanced
-                  </span>
-                  <h3 className="text-lg sm:text-xl font-bold tracking-tight text-stone-900 dark:text-stone-100">
-                    Compose a Custom Recipe With Your Ingredients
-                  </h3>
-                  <p className="text-xs text-stone-600 dark:text-stone-300 mt-1 max-w-lg leading-relaxed font-sans">
-                    Our pediatric kitchen carefully selects 2–4 harmoniously balanced ingredients from your pantry, omitting any incompatible ones for gentle digestion.
-                  </p>
-                </div>
+            {/* Step 3: Clean Single CTA */}
+            {activeIngredients.length > 0 && (
+              <div className="pt-1">
                 <Button
+                  type="button"
                   onClick={() => handleTriggerGenerate(0)}
                   disabled={isGenerating}
-                  className="rounded-full bg-[#1E5E3A] hover:bg-[#15462a] text-white font-bold uppercase tracking-wider text-xs px-6 h-11 shadow-sm shrink-0 flex items-center gap-2 cursor-pointer transition-all duration-200 hover:shadow-md"
+                  className="w-full h-12 rounded-2xl bg-[#1E5E3A] hover:bg-[#15462a] text-white font-bold text-sm shadow-sm flex items-center justify-center gap-2 cursor-pointer transition-all"
                 >
-                  <Sparkles className="w-3.5 h-3.5 text-emerald-300" />
-                  <span>{isGenerating ? "Composing..." : "Compose Custom Recipe"}</span>
+                  <Sparkles className="w-4 h-4 text-emerald-200" />
+                  <span>
+                    {isGenerating
+                      ? "Creating Baby Recipe..."
+                      : `Create Custom Recipe (${activeIngredients.length} ${
+                          activeIngredients.length === 1 ? "ingredient" : "ingredients"
+                        })`}
+                  </span>
                 </Button>
               </div>
-            </div>
-          )}
+            )}
+          </div>
 
-          {/* DISPLAY GENERATED RECIPE CARD - PURE BOTANICAL EDITORIAL LAYOUT */}
-          {generatedRecipe && (
-            <div className="mb-8">
-              <BotanicalCustomRecipeCard
-                recipe={generatedRecipe}
-                isSaved={isCurrentGeneratedSaved}
-                onSave={handleSaveRecipe}
-                canTryAnother={activeIngredients.length > 3}
-                onTryAnother={() => handleTriggerGenerate(variationCount + 1)}
-              />
-            </div>
-          )}
-
-          {/* Matched Recipes Section from Database (Min 2 Ingredients Rule) */}
-          <div>
-            <div className="flex items-center justify-between mb-3 px-1">
-              <div>
-                <h2 className="text-lg sm:text-xl font-serif font-bold text-[#1E5E3A] dark:text-emerald-400">
-                  Cookbook Recipes ({matchedRecipes.length})
-                </h2>
-                <p className="text-[11px] text-gray-500 dark:text-stone-400">
-                  Showing recipes that contain at least 2 of your selected ingredients.
-                </p>
-              </div>
-              {matchedRecipes.length > 0 && (
-                <span className="text-xs font-semibold text-[#48B774] flex items-center gap-1 shrink-0">
-                  <Sparkles className="w-3.5 h-3.5" /> Top matches
-                </span>
-              )}
-            </div>
-
-            {activeIngredients.length === 0 ? (
-              <div className="rounded-[24px] sm:rounded-[32px] overflow-hidden shadow-xs border border-[#EBE8DF] dark:border-stone-800 bg-white dark:bg-stone-900 transition-all">
-                <img
-                  src={pantryEmptyBanner}
-                  alt="Ready to turn ingredients into baby smiles"
-                  className="w-full h-auto object-cover block rounded-[24px] sm:rounded-[32px]"
-                  loading="lazy"
+          {/* GENERATED CUSTOM RECIPE TEMPLATE (Smiling Baby + Orange / Blue / Green Bars) */}
+          <div ref={generatedCardRef}>
+            {generatedRecipe && (
+              <div className="mb-6">
+                <CustomRecipeTemplateCard
+                  recipe={generatedRecipe}
+                  nutritionalBenefits={getNutritionalBenefitsTable(generatedRecipe)}
+                  isSaved={isCurrentGeneratedSaved}
+                  onSave={handleSaveRecipe}
+                  canTryAnother={activeIngredients.length > 3}
+                  onTryAnother={() => handleTriggerGenerate(variationCount + 1)}
                 />
               </div>
-            ) : matchedRecipes.length === 0 ? (
-              <div className="p-8 text-center bg-[#FAF8F5] dark:bg-stone-900 rounded-[28px] border border-[#E2DDCF] dark:border-stone-800 shadow-xs font-['Times_New_Roman',_Times,_serif]">
-                <span className="text-4xl block mb-2">🥣</span>
-                <h3 className="font-normal italic text-stone-900 dark:text-stone-100 text-lg">
-                  No 2+ ingredient matches found in cookbook
-                </h3>
-                <p className="text-xs text-stone-600 dark:text-stone-300 mt-1 max-w-sm mx-auto leading-relaxed font-sans">
-                  We don't recommend recipes with only 1 matching ingredient so you don't have to buy lots of groceries! Our pediatric kitchen can compose a balanced custom recipe with your ingredients right now:
-                </p>
-                <Button
-                  onClick={() => handleTriggerGenerate(0)}
-                  disabled={isGenerating}
-                  className="mt-4 rounded-full bg-[#1E5E3A] hover:bg-[#16482c] text-white text-xs font-serif uppercase tracking-wider px-6 h-10 shadow-xs cursor-pointer"
-                >
-                  <Sparkles className="w-3.5 h-3.5 mr-1.5 text-emerald-300" />
-                  <span>{isGenerating ? "Composing..." : "Compose Custom Recipe Now"}</span>
-                </Button>
-              </div>
-            ) : (
-              <div className="space-y-3 w-full min-w-0">
-                {matchedRecipes.map(({ recipe, matchCount, matchPercent, matched, missing }) => {
-                  const cat = getMealCategory(recipe);
-
-                  return (
-                    <Link
-                      key={recipe.id}
-                      to={`/recipe/${recipe.id}`}
-                      className="block p-3 sm:p-3.5 rounded-[20px] sm:rounded-[24px] bg-white dark:bg-stone-900 border border-[#EBE8DF] dark:border-stone-800 shadow-[0_4px_16px_-4px_rgba(0,0,0,0.04)] hover:shadow-md transition-all duration-200 group hover:-translate-y-0.5 w-full min-w-0 overflow-hidden"
-                    >
-                      <div className="flex items-center gap-3 sm:gap-3.5 w-full min-w-0">
-                        {/* Realistic Photo */}
-                        <div className="w-20 h-20 sm:w-24 sm:h-24 rounded-[16px] sm:rounded-[20px] overflow-hidden bg-gray-100 dark:bg-stone-800 shrink-0 border border-[#EBE8DF] dark:border-stone-700 relative">
-                          <img
-                            src={recipe.image}
-                            alt={recipe.title}
-                            className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"
-                            loading="lazy"
-                          />
-                          <div className="absolute top-1.5 left-1.5">
-                            <span className="px-1.5 py-0.5 rounded-full bg-black/60 text-white text-[9px] font-bold">
-                              {cat}
-                            </span>
-                          </div>
-                        </div>
-
-                        {/* Recipe Details */}
-                        <div className="flex-1 min-w-0">
-                          <div className="flex items-center gap-2 mb-1 flex-wrap">
-                            <span className="px-2 py-0.5 rounded-full bg-[#EAF5EE] dark:bg-emerald-950/70 text-[#1E5E3A] dark:text-emerald-300 text-[10px] font-bold">
-                              ✓ {matchCount} matching ingredients
-                            </span>
-                            <span className="text-[10px] text-gray-400 dark:text-stone-500 flex items-center gap-0.5">
-                              <Clock className="w-2.5 h-2.5" /> {recipe.prepTime}
-                            </span>
-                          </div>
-
-                          <h3 className="font-serif font-bold text-gray-900 dark:text-stone-100 text-sm leading-snug line-clamp-1 group-hover:text-forest dark:group-hover:text-emerald-400 transition-colors">
-                            {recipe.title}
-                          </h3>
-
-                          {/* Matching ingredients chips */}
-                          <div className="flex flex-wrap items-center gap-1 mt-1.5">
-                            {matched.map((m) => (
-                              <span
-                                key={m}
-                                className="text-[10px] bg-[#EAF5EE] dark:bg-emerald-950/70 text-[#1E5E3A] dark:text-emerald-300 px-1.5 py-0.5 rounded-md font-medium"
-                              >
-                                ✓ {m}
-                              </span>
-                            ))}
-                            {missing.length > 0 && (
-                              <span className="text-[10px] text-gray-400 dark:text-stone-500">
-                                + needs: {missing.join(", ")}
-                              </span>
-                            )}
-                          </div>
-                        </div>
-
-                        <ArrowRight className="w-4 h-4 text-gray-300 group-hover:text-forest dark:group-hover:text-emerald-400 group-hover:translate-x-1 transition-all flex-shrink-0" />
-                      </div>
-                    </Link>
-                  );
-                })}
-              </div>
             )}
           </div>
+
+          {/* INITIAL STATE: 1-TAP VIDEO-FRIENDLY COMBOS OR MATCHED COOKBOOK RECIPES */}
+          {activeIngredients.length === 0 ? (
+            <div className="bg-white dark:bg-stone-900 rounded-[24px] border border-[#EBE8DF] dark:border-stone-800 p-4 sm:p-5 shadow-2xs">
+              <div className="flex items-center justify-between mb-3">
+                <div>
+                  <h2 className="text-sm sm:text-base font-serif font-bold text-[#184D30] dark:text-emerald-400">
+                    Quick 1-Tap Meal Ideas
+                  </h2>
+                  <p className="text-[11px] text-stone-500 dark:text-stone-400">
+                    Tap any combination to generate a complete baby recipe right away.
+                  </p>
+                </div>
+                <Wand2 className="w-4 h-4 text-[#48B774] shrink-0" />
+              </div>
+
+              <div className="space-y-2">
+                {QUICK_COMBO_IDEAS.map((combo) => (
+                  <button
+                    key={combo.title}
+                    type="button"
+                    onClick={() => handleTriggerGenerate(0, combo.ingredients)}
+                    className="w-full flex items-center justify-between gap-3 p-3 rounded-2xl bg-[#FAF9F5] hover:bg-[#EAF5EE]/70 dark:bg-stone-800/70 dark:hover:bg-stone-800 border border-[#ECE7DC] dark:border-stone-700 text-left transition-all cursor-pointer group"
+                  >
+                    <div className="min-w-0">
+                      <div className="text-xs sm:text-sm font-bold text-stone-900 dark:text-stone-100 group-hover:text-[#1E5E3A] dark:group-hover:text-emerald-400 transition-colors">
+                        {combo.title}
+                      </div>
+                      <div className="text-[11px] text-stone-500 dark:text-stone-400 mt-0.5">
+                        {combo.subtitle} &bull; {combo.ingredients.join(" + ")}
+                      </div>
+                    </div>
+                    <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white dark:bg-stone-900 border border-[#DCEADE] dark:border-stone-700 text-[11px] font-semibold text-[#1E5E3A] dark:text-emerald-400 shrink-0">
+                      <span>Create</span>
+                      <ArrowRight className="w-3 h-3" />
+                    </span>
+                  </button>
+                ))}
+              </div>
+            </div>
+          ) : (
+            <div>
+              <div className="flex items-center justify-between mb-3 px-1">
+                <div>
+                  <h2 className="text-base sm:text-lg font-serif font-bold text-[#1E5E3A] dark:text-emerald-400">
+                    Cookbook Matches ({matchedRecipes.length})
+                  </h2>
+                  <p className="text-[11px] text-stone-500 dark:text-stone-400">
+                    Recipes containing 2 or more of your selected ingredients.
+                  </p>
+                </div>
+              </div>
+
+              {matchedRecipes.length === 0 ? (
+                <div className="p-4 rounded-2xl bg-white dark:bg-stone-900 border border-[#EBE8DF] dark:border-stone-800 text-xs text-stone-600 dark:text-stone-300 flex items-center gap-2.5">
+                  <Heart className="w-4 h-4 text-[#48B774] shrink-0" />
+                  <span>
+                    {generatedRecipe
+                      ? "No exact cookbook match found for all ingredients, so we crafted the custom recipe above just for your kitchen."
+                      : "Select at least 2 ingredients to see matching cookbook recipes, or tap Create Custom Recipe above."}
+                  </span>
+                </div>
+              ) : (
+                <div className="space-y-3 w-full min-w-0">
+                  {matchedRecipes.map(({ recipe, matchCount, matched, missing }) => {
+                    const cat = getMealCategory(recipe);
+
+                    return (
+                      <Link
+                        key={recipe.id}
+                        to={`/recipe/${recipe.id}`}
+                        className="block p-3 sm:p-3.5 rounded-[20px] bg-white dark:bg-stone-900 border border-[#EBE8DF] dark:border-stone-800 shadow-[0_4px_16px_-4px_rgba(0,0,0,0.04)] hover:shadow-md transition-all duration-200 group hover:-translate-y-0.5 w-full min-w-0 overflow-hidden"
+                      >
+                        <div className="flex items-center gap-3 sm:gap-3.5 w-full min-w-0">
+                          <div className="w-20 h-20 sm:w-24 sm:h-24 rounded-[16px] overflow-hidden bg-gray-100 dark:bg-stone-800 shrink-0 border border-[#EBE8DF] dark:border-stone-700 relative">
+                            <img
+                              src={recipe.image}
+                              alt={recipe.title}
+                              className="w-full h-full object-cover transition-transform duration-300 group-hover:scale-105"
+                              loading="lazy"
+                            />
+                            <div className="absolute top-1.5 left-1.5">
+                              <span className="px-1.5 py-0.5 rounded-full bg-black/60 text-white text-[9px] font-bold">
+                                {cat}
+                              </span>
+                            </div>
+                          </div>
+
+                          <div className="flex-1 min-w-0">
+                            <div className="flex items-center gap-2 mb-1 flex-wrap">
+                              <span className="px-2 py-0.5 rounded-full bg-[#EAF5EE] dark:bg-emerald-950/70 text-[#1E5E3A] dark:text-emerald-300 text-[10px] font-bold">
+                                ✓ {matchCount} matching ingredients
+                              </span>
+                              <span className="text-[10px] text-gray-400 dark:text-stone-500 flex items-center gap-0.5">
+                                <Clock className="w-2.5 h-2.5" /> {recipe.prepTime}
+                              </span>
+                            </div>
+
+                            <h3 className="font-serif font-bold text-gray-900 dark:text-stone-100 text-sm leading-snug line-clamp-1 group-hover:text-forest dark:group-hover:text-emerald-400 transition-colors">
+                              {recipe.title}
+                            </h3>
+
+                            <div className="flex flex-wrap items-center gap-1 mt-1.5">
+                              {matched.map((m) => (
+                                <span
+                                  key={m}
+                                  className="text-[10px] bg-[#EAF5EE] dark:bg-emerald-950/70 text-[#1E5E3A] dark:text-emerald-300 px-1.5 py-0.5 rounded-md font-medium"
+                                >
+                                  ✓ {m}
+                                </span>
+                              ))}
+                              {missing.length > 0 && (
+                                <span className="text-[10px] text-gray-400 dark:text-stone-500">
+                                  + needs: {missing.join(", ")}
+                                </span>
+                              )}
+                            </div>
+                          </div>
+
+                          <ArrowRight className="w-4 h-4 text-gray-300 group-hover:text-forest dark:group-hover:text-emerald-400 group-hover:translate-x-1 transition-all flex-shrink-0" />
+                        </div>
+                      </Link>
+                    );
+                  })}
+                </div>
+              )}
+            </div>
+          )}
         </>
       )}
     </div>
