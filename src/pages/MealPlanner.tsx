@@ -852,62 +852,79 @@ const MealPlanner = () => {
         babyAgeMonths={activeBabyAgeMonths || babyAgeMonths || 6}
       />
 
-      {/* Unified Elegant Header Card (Clean, Scandinavian, Pediatric Design) */}
+      {/* Unified Elegant Header Card (Clean, Organized, Pediatric Design) */}
       <div className="px-3.5 sm:px-6 pt-3 pb-2 w-full max-w-6xl mx-auto">
-        <div className="rounded-3xl bg-white dark:bg-stone-900 border border-[#EBE8DF] dark:border-stone-800 p-4 sm:p-5 shadow-xs">
-          {/* Top Row: Title, Child Switcher Pill, Shopping List Button */}
-          <div className="flex items-center justify-between gap-3 mb-2.5">
-            <div className="min-w-0">
-              <div className="flex items-center gap-2 mb-1 flex-wrap">
-                <span className="inline-flex items-center gap-1.5 text-[10px] font-bold tracking-wider uppercase px-2.5 py-0.5 rounded-full bg-[#EAF5EE] dark:bg-emerald-950/60 text-[#1E5E3A] dark:text-emerald-300 border border-[#CCE0D2] dark:border-emerald-800/40">
-                  <ChefHat className="w-3 h-3 text-[#1E5E3A] dark:text-emerald-400" />
-                  <span>Meal Planner</span>
-                </span>
-                {/* Child Switcher Pill integrated seamlessly */}
-                <BabySwitcher variant="header" />
-              </div>
-              <h1 className="text-xl sm:text-2xl font-serif font-black text-stone-900 dark:text-stone-100 tracking-tight">
-                Weekly Meal Planner
-              </h1>
-            </div>
+        <div className="rounded-[24px] bg-white dark:bg-stone-900 border border-[#EBE8DF] dark:border-stone-800 p-4 sm:p-5 shadow-[0_4px_20px_-6px_rgba(30,94,58,0.06)]">
+          {/* Top Row: Category Eyebrow + Full-Readability Child Switcher */}
+          <div className="flex items-center justify-between gap-2 mb-3">
+            <span className="inline-flex items-center gap-1.5 text-[10px] font-bold tracking-wider uppercase px-2.5 py-1 rounded-full bg-[#EAF5EE] dark:bg-emerald-950/60 text-[#1E5E3A] dark:text-emerald-300 border border-[#CCE0D2] dark:border-emerald-800/40 shrink-0">
+              <ChefHat className="w-3 h-3 text-[#1E5E3A] dark:text-emerald-400" />
+              <span>Meal Planner</span>
+            </span>
 
-            <Button
-              variant="outline"
-              size="sm"
-              onClick={() => navigate("/shopping")}
-              className="rounded-full h-9 px-3.5 text-xs bg-white dark:bg-stone-800 border-[#EBE8DF] dark:border-stone-700 text-[#1E5E3A] dark:text-emerald-400 hover:bg-[#EAF5EE] dark:hover:bg-stone-700 shadow-xs shrink-0 flex items-center gap-1.5 transition-transform hover:scale-105"
-            >
-              <ShoppingCart className="h-4 w-4 text-[#48B774]" />
-              <span className="font-bold">Shopping List</span>
-            </Button>
+            <BabySwitcher variant="header" />
           </div>
 
-          {/* Bottom Summary Strip: Clean & Relevant Pediatric Meal Stats */}
-          {!isTooYoungForSolids && stats.totalMeals > 0 && (
-            <div className="pt-2.5 border-t border-[#F5F3EC] dark:border-stone-800/80 flex items-center justify-between flex-wrap gap-2 text-xs">
-              <div className="flex items-center gap-2 flex-wrap">
-                <span className="inline-flex items-center gap-1 font-semibold text-stone-700 dark:text-stone-300 bg-[#FAF9F5] dark:bg-stone-800/90 px-2.5 py-1 rounded-xl border border-[#EBE8DF] dark:border-stone-700/60">
-                  🍽️ <strong className="text-stone-900 dark:text-stone-100">{stats.totalMeals} Meals</strong>
-                  <span className="text-stone-400 dark:text-stone-500">• 4 daily</span>
-                </span>
-                <span className="inline-flex items-center gap-1 font-semibold text-stone-700 dark:text-stone-300 bg-[#FAF9F5] dark:bg-stone-800/90 px-2.5 py-1 rounded-xl border border-[#EBE8DF] dark:border-stone-700/60">
-                  ⏱️ <strong className="text-stone-900 dark:text-stone-100">~15–20m</strong>
-                  <span className="text-stone-400 dark:text-stone-500">avg prep</span>
-                </span>
-                <span className="inline-flex items-center gap-1 font-semibold text-emerald-800 dark:text-emerald-300 bg-emerald-50/80 dark:bg-emerald-950/40 px-2.5 py-1 rounded-xl border border-emerald-200/60 dark:border-emerald-800/40">
-                  🥑 <span className="font-bold">Pediatric BLW & Purees</span>
-                </span>
-              </div>
+          {/* Title & Subtitle */}
+          <div className="mb-3.5">
+            <h1 className="text-[22px] sm:text-2xl font-serif font-bold text-[#184D30] dark:text-stone-100 tracking-tight leading-tight">
+              Weekly Meal Planner
+            </h1>
+            <p className="text-xs text-stone-500 dark:text-stone-400 mt-1 flex items-center gap-1.5">
+              <span>🥑</span>
+              <span className="font-medium text-stone-600 dark:text-stone-300">Pediatric BLW &amp; Purees</span>
+              <span className="text-stone-300 dark:text-stone-600">&bull;</span>
+              <span>4 meals daily</span>
+            </p>
+          </div>
 
-              {/* Prepared Progress Counter */}
-              <div className="flex items-center gap-1.5 font-semibold text-stone-600 dark:text-stone-400 text-[11px] sm:text-xs">
-                <span>Progress:</span>
-                <span className="font-bold text-[#1E5E3A] dark:text-emerald-400 bg-[#EAF5EE] dark:bg-emerald-950/80 px-2.5 py-0.5 rounded-full border border-[#CCE0D2] dark:border-emerald-800/40">
-                  {stats.preparedMeals} / {stats.totalMeals} prepared
-                </span>
+          {/* Clean 3-Column Bento Summary + Progress Bar */}
+          {!isTooYoungForSolids && stats.totalMeals > 0 && (() => {
+            const progressPct = Math.round((stats.preparedMeals / stats.totalMeals) * 100);
+            return (
+              <div className="rounded-2xl bg-[#FAF9F5] dark:bg-stone-800/60 border border-[#EFECE4] dark:border-stone-800 p-3">
+                <div className="grid grid-cols-3 divide-x divide-[#E8E3D7] dark:divide-stone-700/70 text-center">
+                  <div className="px-1">
+                    <div className="text-sm sm:text-base font-bold text-stone-900 dark:text-stone-100 leading-tight">
+                      {stats.totalMeals} Meals
+                    </div>
+                    <div className="text-[11px] text-stone-500 dark:text-stone-400 mt-0.5">
+                      Weekly Menu
+                    </div>
+                  </div>
+                  <div className="px-1">
+                    <div className="text-sm sm:text-base font-bold text-stone-900 dark:text-stone-100 leading-tight">
+                      ~15–20m
+                    </div>
+                    <div className="text-[11px] text-stone-500 dark:text-stone-400 mt-0.5">
+                      Avg Prep
+                    </div>
+                  </div>
+                  <div className="px-1">
+                    <div className="text-sm sm:text-base font-bold text-[#1E5E3A] dark:text-emerald-400 leading-tight">
+                      {stats.preparedMeals} / {stats.totalMeals}
+                    </div>
+                    <div className="text-[11px] text-stone-500 dark:text-stone-400 mt-0.5">
+                      Prepared
+                    </div>
+                  </div>
+                </div>
+
+                <div className="mt-2.5 pt-2.5 border-t border-[#ECE7DC] dark:border-stone-700/50">
+                  <div className="flex items-center justify-between text-[11px] font-semibold text-stone-600 dark:text-stone-300 mb-1.5">
+                    <span>Weekly Progress</span>
+                    <span className="text-[#1E5E3A] dark:text-emerald-400">{progressPct}%</span>
+                  </div>
+                  <div className="h-1.5 w-full rounded-full bg-[#E5ECE6] dark:bg-stone-700 overflow-hidden">
+                    <div
+                      className="h-full rounded-full bg-[#1E5E3A] dark:bg-emerald-500 transition-all duration-500"
+                      style={{ width: `${progressPct}%` }}
+                    />
+                  </div>
+                </div>
               </div>
-            </div>
-          )}
+            );
+          })()}
         </div>
       </div>
 
@@ -954,19 +971,25 @@ const MealPlanner = () => {
         {/* ========== TABS ========== */}
         {!isTooYoungForSolids && (
         <Tabs value={activeTab} onValueChange={setActiveTab} className="mb-6">
-          <TabsList className="grid w-full max-w-md mx-auto grid-cols-2 h-12">
-            <TabsTrigger value="auto" className="flex items-center gap-2 text-sm">
-              <Sparkles className="h-4 w-4" />
+          <TabsList className="grid w-full max-w-md mx-auto grid-cols-2 h-11 rounded-2xl bg-white dark:bg-stone-900 border border-[#EBE8DF] dark:border-stone-800 p-1 shadow-2xs">
+            <TabsTrigger
+              value="auto"
+              className="flex items-center justify-center gap-1.5 rounded-xl text-xs sm:text-sm font-semibold text-stone-600 dark:text-stone-400 data-[state=active]:bg-[#1E5E3A] data-[state=active]:text-white data-[state=active]:shadow-xs transition-all"
+            >
+              <Sparkles className="h-3.5 w-3.5" />
               Personalized Plan
             </TabsTrigger>
-            <TabsTrigger value="manual" className="flex items-center gap-2 text-sm">
-              <PencilLine className="h-4 w-4" />
+            <TabsTrigger
+              value="manual"
+              className="flex items-center justify-center gap-1.5 rounded-xl text-xs sm:text-sm font-semibold text-stone-600 dark:text-stone-400 data-[state=active]:bg-[#1E5E3A] data-[state=active]:text-white data-[state=active]:shadow-xs transition-all"
+            >
+              <PencilLine className="h-3.5 w-3.5" />
               My Custom Plan
             </TabsTrigger>
           </TabsList>
 
           {/* ========== PERSONALIZED PLAN TAB ========== */}
-          <TabsContent value="auto" className="mt-6">
+          <TabsContent value="auto" className="mt-4">
             {/* No plan generated yet — show CTA */}
             {!hasPersonalizedPlan && (
               <div className="flex flex-col items-center justify-center py-16 px-4 text-center">
@@ -994,22 +1017,22 @@ const MealPlanner = () => {
             {/* Plan generated — show it */}
             {hasPersonalizedPlan && (
               <>
-                {/* Unified Sleek Plan Control & Status Bar (Compact, Luxury, Fully Responsive) */}
-                <div className="mb-4 p-3 sm:p-3.5 rounded-2xl bg-white/90 dark:bg-stone-900/90 border border-emerald-200/80 dark:border-emerald-800/50 shadow-2xs flex items-center justify-between gap-3">
-                  <div className="flex items-center gap-2.5 min-w-0 flex-1">
-                    <div className="w-8 h-8 rounded-full bg-emerald-50 dark:bg-emerald-950/60 border border-emerald-200/60 text-emerald-700 dark:text-emerald-400 flex items-center justify-center shrink-0">
-                      {personalizedPlanAccepted ? <Check className="w-4 h-4 stroke-[2.5]" /> : <Sparkles className="w-4 h-4 text-emerald-600" />}
+                {/* Unified Sleek Plan Control & Status Bar (Zero Truncation on Mobile) */}
+                <div className="mb-4 p-3.5 rounded-2xl bg-white dark:bg-stone-900 border border-[#DCEADE] dark:border-emerald-800/50 shadow-2xs flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+                  <div className="flex items-center gap-2.5 min-w-0">
+                    <div className="w-9 h-9 rounded-full bg-[#EAF5EE] dark:bg-emerald-950/60 border border-[#CCE0D2] dark:border-emerald-800/50 text-[#1E5E3A] dark:text-emerald-400 flex items-center justify-center shrink-0">
+                      {personalizedPlanAccepted ? <Check className="w-4 h-4 stroke-[2.5]" /> : <Sparkles className="w-4 h-4 text-[#1E5E3A]" />}
                     </div>
                     <div className="min-w-0">
-                      <div className="flex items-center gap-1.5">
-                        <span className="text-xs sm:text-sm font-serif font-bold text-stone-900 dark:text-stone-100 truncate">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        <span className="text-sm font-serif font-bold text-stone-900 dark:text-stone-100">
                           {personalizedPlanAccepted ? "Your Active Meal Plan" : "Suggested Weekly Plan"}
                         </span>
-                        <span className="text-[10px] text-emerald-700 dark:text-emerald-400 font-bold px-1.5 py-0.2 rounded-md bg-emerald-50 dark:bg-emerald-950/40 border border-emerald-200/50 shrink-0">
+                        <span className="text-[10px] text-[#1E5E3A] dark:text-emerald-400 font-bold px-2 py-0.5 rounded-full bg-[#EAF5EE] dark:bg-emerald-950/40 border border-[#CCE0D2] dark:border-emerald-800/50 shrink-0">
                           {personalizedPlanAccepted ? "Active ✓" : "Review"}
                         </span>
                       </div>
-                      <p className="text-[10px] sm:text-[11px] text-stone-500 dark:text-stone-400 truncate mt-0.5">
+                      <p className="text-[11px] text-stone-500 dark:text-stone-400 mt-0.5">
                         {personalizedPlanAccepted
                           ? "Nutritionally balanced & synced to your groceries"
                           : `Optimized for ${activeBabyAgeMonths || babyAgeMonths || 6}-month-old`}
@@ -1017,23 +1040,23 @@ const MealPlanner = () => {
                     </div>
                   </div>
 
-                  <div className="flex items-center gap-1.5 shrink-0">
+                  <div className="flex items-center gap-2 shrink-0">
                     {personalizedPlanAccepted ? (
                       <>
                         <Button
-                          variant="ghost"
+                          variant="outline"
                           size="sm"
                           onClick={regeneratePersonalizedPlan}
-                          className="h-8 px-2 sm:px-2.5 text-xs text-stone-600 dark:text-stone-300 hover:text-stone-900 rounded-xl"
+                          className="h-9 px-3 text-xs font-semibold text-stone-700 dark:text-stone-300 border-[#EBE8DF] dark:border-stone-700 bg-[#FAF9F5] dark:bg-stone-800 hover:bg-[#F1EFE7] rounded-full flex items-center gap-1.5"
                           title="Generate a new varied plan"
                         >
-                          <RefreshCw className="w-3.5 h-3.5 sm:mr-1" />
-                          <span className="hidden sm:inline">Shuffle</span>
+                          <RefreshCw className="w-3.5 h-3.5" />
+                          <span>Shuffle</span>
                         </Button>
                         <Button
                           size="sm"
                           onClick={() => navigate("/shopping")}
-                          className="h-8 px-3 rounded-full bg-forest dark:bg-emerald-600 hover:bg-forest/90 text-white text-xs font-semibold flex items-center gap-1.5 shadow-2xs"
+                          className="h-9 px-4 flex-1 sm:flex-none rounded-full bg-[#1E5E3A] dark:bg-emerald-600 hover:bg-[#16482c] text-white text-xs font-semibold flex items-center justify-center gap-1.5 shadow-2xs"
                         >
                           <ShoppingCart className="w-3.5 h-3.5" />
                           <span className="whitespace-nowrap">Shopping List</span>
@@ -1045,16 +1068,16 @@ const MealPlanner = () => {
                           variant="outline"
                           size="sm"
                           onClick={regeneratePersonalizedPlan}
-                          className="h-8 px-2.5 text-xs rounded-full border-stone-300"
+                          className="h-9 px-3 text-xs font-semibold rounded-full border-[#EBE8DF] dark:border-stone-700 bg-[#FAF9F5] dark:bg-stone-800 flex items-center gap-1.5"
                         >
-                          <RefreshCw className="w-3.5 h-3.5 sm:mr-1" />
-                          <span className="hidden sm:inline">Shuffle</span>
+                          <RefreshCw className="w-3.5 h-3.5" />
+                          <span>Shuffle</span>
                         </Button>
                         <Button
                           size="sm"
                           onClick={acceptPersonalizedPlan}
                           disabled={isSaving}
-                          className="h-8 px-3.5 rounded-full bg-forest dark:bg-emerald-600 hover:bg-forest/90 text-white text-xs font-semibold flex items-center gap-1.5 shadow-2xs"
+                          className="h-9 px-4 flex-1 sm:flex-none rounded-full bg-[#1E5E3A] dark:bg-emerald-600 hover:bg-[#16482c] text-white text-xs font-semibold flex items-center justify-center gap-1.5 shadow-2xs"
                         >
                           <Check className="w-3.5 h-3.5" />
                           <span>Accept Plan</span>
@@ -1162,12 +1185,25 @@ const MealPlanner = () => {
               </div>
             )}
 
-            {/* Template button when plan has meals */}
+            {/* Clean Custom Plan Action Bar when plan has meals */}
             {Object.keys(customPlan).length > 0 && (
-              <div className="flex gap-2 mb-4">
-                <Button variant="outline" size="sm" onClick={() => setTemplatesOpen(true)}>
-                  <Sparkles className="h-4 w-4 mr-1" />
-                  Use Template
+              <div className="mb-4 p-3 rounded-2xl bg-white dark:bg-stone-900 border border-[#EBE8DF] dark:border-stone-800 shadow-2xs flex items-center justify-between gap-2">
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setTemplatesOpen(true)}
+                  className="h-9 px-3.5 rounded-full text-xs font-semibold border-[#EBE8DF] dark:border-stone-700 bg-[#FAF9F5] dark:bg-stone-800 flex items-center gap-1.5"
+                >
+                  <Sparkles className="h-3.5 w-3.5 text-[#1E5E3A] dark:text-emerald-400" />
+                  <span>Use Template</span>
+                </Button>
+                <Button
+                  size="sm"
+                  onClick={() => navigate("/shopping")}
+                  className="h-9 px-4 rounded-full bg-[#1E5E3A] dark:bg-emerald-600 hover:bg-[#16482c] text-white text-xs font-semibold flex items-center gap-1.5 shadow-2xs"
+                >
+                  <ShoppingCart className="w-3.5 h-3.5" />
+                  <span>Shopping List</span>
                 </Button>
               </div>
             )}
