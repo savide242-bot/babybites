@@ -11,7 +11,6 @@ import {
   Bookmark,
   Trash2,
   Heart,
-  Wand2,
 } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { toast } from "sonner";
@@ -27,38 +26,213 @@ export type { NutritionalBenefitRow };
 
 export const SAVED_RECIPES_STORAGE_KEY = "babybites_saved_custom_recipes_v1";
 
-const POPULAR_PANTRY_STAPLES = [
-  { name: "avocado", emoji: "🥑", label: "Avocado" },
-  { name: "sweet potato", emoji: "🍠", label: "Sweet Potato" },
-  { name: "banana", emoji: "🍌", label: "Banana" },
-  { name: "oats", emoji: "🌾", label: "Oats" },
-  { name: "apple", emoji: "🍎", label: "Apple" },
-  { name: "carrot", emoji: "🥕", label: "Carrot" },
-  { name: "broccoli", emoji: "🥦", label: "Broccoli" },
-  { name: "salmon", emoji: "🐟", label: "Salmon" },
-  { name: "egg", emoji: "🥚", label: "Egg" },
-  { name: "yogurt", emoji: "🥛", label: "Yogurt" },
-  { name: "chicken", emoji: "🍗", label: "Chicken" },
-  { name: "pumpkin", emoji: "🎃", label: "Pumpkin" },
+// Multi-word ingredients preserved as single items when parsing natural sentences
+const MULTI_WORD_FOODS = [
+  "sweet potato",
+  "sweet potatoes",
+  "butternut squash",
+  "green beans",
+  "green peas",
+  "cottage cheese",
+  "cream cheese",
+  "peanut butter",
+  "almond butter",
+  "cashew butter",
+  "sunflower butter",
+  "coconut milk",
+  "oat milk",
+  "almond milk",
+  "whole milk",
+  "cow milk",
+  "greek yogurt",
+  "olive oil",
+  "coconut oil",
+  "avocado oil",
+  "brown rice",
+  "white rice",
+  "egg yolk",
+  "egg yolks",
+  "chia seeds",
+  "flax seeds",
+  "hemp seeds",
+  "bell pepper",
+  "chicken breast",
+  "ground beef",
+  "ground turkey",
+  "white fish",
+  "rolled oats",
+  "baby spinach",
 ];
 
-const QUICK_COMBO_IDEAS = [
-  {
-    title: "Avocado & Banana Mash",
-    subtitle: "Creamy 6m+ first puree",
-    ingredients: ["avocado", "banana"],
-  },
-  {
-    title: "Sweet Potato & Carrot",
-    subtitle: "Vitamin-A savory lunch",
-    ingredients: ["sweet potato", "carrot"],
-  },
-  {
-    title: "Oats, Apple & Yogurt",
-    subtitle: "Warm nourishing breakfast",
-    ingredients: ["oats", "apple", "yogurt"],
-  },
-];
+// Typo, plural, and bilingual normalization map
+const INGREDIENT_NORMALIZATIONS: Record<string, string> = {
+  otas: "oats",
+  oast: "oats",
+  oat: "oats",
+  oatmeals: "oatmeal",
+  aveia: "oats",
+  bananas: "banana",
+  bannana: "banana",
+  bananna: "banana",
+  avocados: "avocado",
+  avacado: "avocado",
+  abacate: "avocado",
+  apples: "apple",
+  aples: "apple",
+  maca: "apple",
+  "maçã": "apple",
+  eggs: "egg",
+  ovos: "egg",
+  ovo: "egg",
+  carrots: "carrot",
+  carots: "carrot",
+  cenoura: "carrot",
+  cenouras: "carrot",
+  "sweet potatoes": "sweet potato",
+  "batata doce": "sweet potato",
+  potatoes: "potato",
+  batata: "potato",
+  batatas: "potato",
+  brocoli: "broccoli",
+  brocolis: "broccoli",
+  pears: "pear",
+  peras: "pear",
+  pera: "pear",
+  peaches: "peach",
+  pessego: "peach",
+  mangos: "mango",
+  mangoes: "mango",
+  manga: "mango",
+  strawberries: "strawberry",
+  morango: "strawberry",
+  morangos: "strawberry",
+  blueberries: "blueberry",
+  mirtilo: "blueberry",
+  raspberries: "raspberry",
+  yoghurt: "yogurt",
+  iogurte: "yogurt",
+  chickn: "chicken",
+  frango: "chicken",
+  salmo: "salmon",
+  salmao: "salmon",
+  "salmão": "salmon",
+  pumpkn: "pumpkin",
+  abobora: "pumpkin",
+  "abóbora": "pumpkin",
+  peas: "peas",
+  ervilha: "peas",
+  ervilhas: "peas",
+  spinach: "spinach",
+  espinafre: "spinach",
+  zucchini: "zucchini",
+  abobrinha: "zucchini",
+  tomatoes: "tomato",
+  tomate: "tomato",
+  berries: "berries",
+  oranges: "orange",
+  laranja: "orange",
+  rice: "rice",
+  arroz: "rice",
+};
+
+// Filler / conversational words that must NEVER be treated as ingredients
+const SENTENCE_STOPWORDS = new Set([
+  "i", "im", "i'm", "ive", "i've", "we", "you", "me", "my", "our", "your",
+  "have", "has", "had", "got", "get", "getting", "make", "made", "making",
+  "cook", "cooking", "create", "build", "give", "find", "suggest", "want",
+  "need", "use", "using", "only", "just", "also", "too", "really", "actually",
+  "currently", "today", "tonight", "right", "now", "here", "there", "is",
+  "are", "was", "were", "be", "been", "am", "it", "this", "that", "these",
+  "those", "the", "a", "an", "some", "few", "little", "bit", "lot", "lots",
+  "left", "leftover", "leftovers", "available", "remaining", "extra", "fresh",
+  "organic", "raw", "frozen", "cooked", "in", "on", "at", "from", "for", "to",
+  "of", "with", "without", "about", "into", "onto", "fridge", "refrigerator",
+  "freezer", "pantry", "kitchen", "cabinet", "cupboard", "home", "house",
+  "table", "bowl", "baby", "babies", "toddler", "kid", "kids", "child",
+  "son", "daughter", "month", "months", "old", "meal", "meals", "recipe",
+  "recipes", "food", "foods", "ingredient", "ingredients", "item", "items",
+  "thing", "things", "stuff", "something", "anything", "nothing", "please",
+  "thanks", "thank", "help", "can", "could", "would", "what", "which",
+  "cup", "cups", "tbsp", "tsp", "tablespoon", "tablespoons", "teaspoon",
+  "teaspoons", "gram", "grams", "g", "kg", "oz", "ml", "slice", "slices",
+  "piece", "pieces", "handful", "pinch", "drop", "drops", "small", "medium",
+  "large", "half", "quarter", "whole", "one", "two", "three", "four", "five",
+  "six", "seven", "eight", "nine", "ten",
+  // Portuguese conversational fillers
+  "eu", "tenho", "temos", "tem", "aqui", "em", "casa", "na", "no", "nas",
+  "nos", "geladeira", "frigorifico", "cozinha", "despensa", "para", "pra",
+  "pro", "com", "sem", "de", "do", "da", "dos", "das", "um", "uma", "uns",
+  "umas", "meu", "minha", "meus", "minhas", "bebe", "bebê", "receita",
+  "receitas", "fazer", "quero", "so", "só", "apenas", "alguns", "algumas",
+  "pouco", "pedaco", "pedaço", "pedacos", "pedaços", "colher", "colheres",
+]);
+
+function normalizeIngredientToken(raw: string): string {
+  const cleaned = raw.trim().toLowerCase().replace(/\s+/g, " ");
+  return INGREDIENT_NORMALIZATIONS[cleaned] || cleaned;
+}
+
+/**
+ * Extracts real food ingredients from free-form sentences like:
+ * "I have banana, otas and 9 eggs in my fridge" -> ["banana", "oats", "egg"]
+ */
+function extractIngredientsFromSentence(input: string): string[] {
+  const sanitized = input
+    .toLowerCase()
+    .replace(/[!?()"'[\]{}:]/g, " ")
+    // Strip common conversational clause starters so "I have ..." never leaks
+    .replace(/\b(i've got|i have|we have|i got|there are|there is|here are|here is|in my fridge|in the fridge|in my pantry|in the pantry|in my kitchen|in the kitchen|at home|on hand|for my baby|for baby|eu tenho|na geladeira|na cozinha|em casa)\b/gi, ",");
+
+  const rawSegments = sanitized
+    .split(/[,;\n.+&/]+|\b(?:and|or|plus|with|then|e|ou|com)\b/gi)
+    .map((seg) => seg.trim())
+    .filter(Boolean);
+
+  const extracted: string[] = [];
+
+  for (const segment of rawSegments) {
+    let working = segment;
+
+    // 1. Pull out known multi-word food names first (e.g. "sweet potato", "peanut butter")
+    for (const phrase of MULTI_WORD_FOODS) {
+      const phraseRegex = new RegExp(`\\b${phrase.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")}\\b`, "gi");
+      if (phraseRegex.test(working)) {
+        extracted.push(normalizeIngredientToken(phrase));
+        working = working.replace(phraseRegex, " ").trim();
+      }
+    }
+
+    // 2. Remove stopwords, numbers, and unit tokens from the remaining words
+    const remainingWords = working
+      .split(/\s+/)
+      .map((w) => w.replace(/^[^a-zà-ÿ]+|[^a-zà-ÿ]+$/gi, ""))
+      .filter((w) => w.length >= 2 && !/^\d+$/.test(w) && !SENTENCE_STOPWORDS.has(w));
+
+    if (remainingWords.length === 0) continue;
+
+    // If user didn't put commas between 3+ foods (e.g. "banana oats avocado"), split individually
+    if (remainingWords.length >= 3) {
+      for (const word of remainingWords) {
+        extracted.push(normalizeIngredientToken(word));
+      }
+    } else if (remainingWords.length === 2) {
+      const joined = `${remainingWords[0]} ${remainingWords[1]}`;
+      // If joined looks like a known phrase or two-word food keep it; otherwise normalize if separate foods
+      const w1Known = Boolean(INGREDIENT_NORMALIZATIONS[remainingWords[0]]) || classifyIngredient(remainingWords[0]) !== "other";
+      const w2Known = Boolean(INGREDIENT_NORMALIZATIONS[remainingWords[1]]) || classifyIngredient(remainingWords[1]) !== "other";
+      if (w1Known && w2Known && !MULTI_WORD_FOODS.includes(joined)) {
+        extracted.push(normalizeIngredientToken(remainingWords[0]));
+        extracted.push(normalizeIngredientToken(remainingWords[1]));
+      } else {
+        extracted.push(normalizeIngredientToken(joined));
+      }
+    } else {
+      extracted.push(normalizeIngredientToken(remainingWords[0]));
+    }
+  }
+
+  return Array.from(new Set(extracted.filter((item) => item.length >= 2 && !SENTENCE_STOPWORDS.has(item))));
+}
 
 // Ingredient profiles for harmonious culinary clustering
 const INGREDIENT_PROFILES: Record<string, string[]> = {
@@ -417,29 +591,22 @@ export const PantryHelper: React.FC = () => {
     }
   }, [savedRecipes]);
 
-  // Handle adding ingredients from text input
+  // Handle adding ingredients from natural language sentence or list
   const handleAddFromInput = (e?: React.FormEvent) => {
     if (e) e.preventDefault();
     if (!inputText.trim()) return;
 
-    const rawItems = inputText
-      .split(/[,;\n]|(?:\band\b)|(?:\be\b)/i)
-      .map((item) => item.trim().toLowerCase())
-      .filter((item) => item.length > 1);
+    const extracted = extractIngredientsFromSentence(inputText);
 
-    if (rawItems.length === 0) return;
+    if (extracted.length === 0) {
+      toast.error("Please type at least one food ingredient (e.g. \"I have banana and oats\").");
+      return;
+    }
 
-    setActiveIngredients((prev) => Array.from(new Set([...prev, ...rawItems])));
+    setActiveIngredients((prev) => Array.from(new Set([...prev, ...extracted])));
     setInputText("");
     setGeneratedRecipe(null);
-    toast.success(`Added ${rawItems.length} ingredient(s)`);
-  };
-
-  const toggleStaple = (name: string) => {
-    setActiveIngredients((prev) =>
-      prev.includes(name) ? prev.filter((i) => i !== name) : [...prev, name]
-    );
-    setGeneratedRecipe(null);
+    toast.success(`Recognized: ${extracted.map((i) => i.charAt(0).toUpperCase() + i.slice(1)).join(", ")}`);
   };
 
   const removeIngredient = (ing: string) => {
@@ -449,6 +616,7 @@ export const PantryHelper: React.FC = () => {
 
   const clearAll = () => {
     setActiveIngredients([]);
+    setInputText("");
     setGeneratedRecipe(null);
   };
 
@@ -500,16 +668,23 @@ export const PantryHelper: React.FC = () => {
     }, 80);
   };
 
-  // Generate Custom Recipe with optional explicit ingredient list (for 1-tap combos)
-  const handleTriggerGenerate = (variation: number = 0, overrideIngredients?: string[]) => {
-    const list = overrideIngredients ?? activeIngredients;
-    if (list.length === 0) {
-      toast.error("Please tap or add at least 1 ingredient first.");
-      return;
+  // Generate Custom Recipe directly from selected ingredients OR typed sentence
+  const handleTriggerGenerate = (variation: number = 0) => {
+    let list = [...activeIngredients];
+
+    // If user typed a sentence and clicked Create Recipe directly without tapping "+ Add", parse it seamlessly
+    if (inputText.trim()) {
+      const extracted = extractIngredientsFromSentence(inputText);
+      if (extracted.length > 0) {
+        list = Array.from(new Set([...list, ...extracted]));
+        setActiveIngredients(list);
+        setInputText("");
+      }
     }
 
-    if (overrideIngredients) {
-      setActiveIngredients(overrideIngredients);
+    if (list.length === 0) {
+      toast.error("Please type what ingredients you have (e.g. \"I have banana and oats\").");
+      return;
     }
 
     setIsGenerating(true);
@@ -702,14 +877,14 @@ export const PantryHelper: React.FC = () => {
         /* KITCHEN BUILDER & RESULTS */
         <>
           <div className="bg-white dark:bg-stone-900 rounded-[24px] border border-[#EBE8DF] dark:border-stone-800 p-4 sm:p-5 shadow-[0_6px_24px_-8px_rgba(30,94,58,0.06)] mb-5 space-y-4">
-            {/* Step 1: Type or Add Ingredient */}
+            {/* Step 1: Natural Language Sentence Input */}
             <div>
               <div className="flex items-center justify-between mb-2">
                 <label
                   htmlFor="pantry-input"
                   className="text-[11px] font-bold uppercase tracking-wider text-[#1E5E3A] dark:text-emerald-400"
                 >
-                  1. Pick or Type Ingredients
+                  1. What Ingredients Do You Have?
                 </label>
                 {activeIngredients.length > 0 && (
                   <button
@@ -722,37 +897,48 @@ export const PantryHelper: React.FC = () => {
                 )}
               </div>
 
-              <form onSubmit={handleAddFromInput} className="relative flex items-center w-full">
-                <input
-                  id="pantry-input"
-                  type="text"
-                  value={inputText}
-                  onChange={(e) => setInputText(e.target.value)}
-                  placeholder="Type ingredients (e.g. oats, banana, avocado)..."
-                  className="w-full h-11 pl-4 pr-20 rounded-2xl border border-[#DFDBD0] dark:border-stone-700 bg-[#FAF9F5] dark:bg-stone-800/60 text-xs sm:text-sm text-stone-800 dark:text-stone-100 placeholder-stone-400 dark:placeholder-stone-500 focus:outline-none focus:ring-2 focus:ring-[#1E5E3A]/30 focus:border-[#1E5E3A] focus:bg-white dark:focus:bg-stone-800 transition-all"
-                />
-                <button
-                  type="submit"
-                  disabled={!inputText.trim()}
-                  className="absolute right-1.5 top-1/2 -translate-y-1/2 inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-[#1E5E3A] hover:bg-[#16482c] disabled:opacity-40 disabled:cursor-not-allowed text-white text-xs font-bold transition-all cursor-pointer"
-                >
-                  <Plus className="w-3.5 h-3.5" />
-                  <span>Add</span>
-                </button>
+              <form onSubmit={handleAddFromInput} className="space-y-2">
+                <div className="relative">
+                  <textarea
+                    id="pantry-input"
+                    rows={2}
+                    value={inputText}
+                    onChange={(e) => setInputText(e.target.value)}
+                    onKeyDown={(e) => {
+                      if (e.key === "Enter" && !e.shiftKey) {
+                        e.preventDefault();
+                        handleAddFromInput();
+                      }
+                    }}
+                    placeholder={'Write freely, e.g. "I have banana, oats and avocado in my kitchen"'}
+                    className="w-full p-3.5 pr-20 rounded-2xl border border-[#DFDBD0] dark:border-stone-700 bg-[#FAF9F5] dark:bg-stone-800/60 text-xs sm:text-sm text-stone-800 dark:text-stone-100 placeholder-stone-400 dark:placeholder-stone-500 focus:outline-none focus:ring-2 focus:ring-[#1E5E3A]/30 focus:border-[#1E5E3A] focus:bg-white dark:focus:bg-stone-800 transition-all resize-none leading-relaxed"
+                  />
+                  <button
+                    type="submit"
+                    disabled={!inputText.trim()}
+                    className="absolute right-2.5 bottom-2.5 inline-flex items-center gap-1 px-3 py-1.5 rounded-xl bg-[#1E5E3A] hover:bg-[#16482c] disabled:opacity-35 disabled:cursor-not-allowed text-white text-xs font-bold transition-all cursor-pointer"
+                  >
+                    <Plus className="w-3.5 h-3.5" />
+                    <span>Add</span>
+                  </button>
+                </div>
+                <p className="text-[11px] text-stone-500 dark:text-stone-400 px-0.5">
+                  Write a sentence or list — we automatically detect only your food ingredients.
+                </p>
               </form>
             </div>
 
-            {/* Selected Custom Ingredients Bar (shown cleanly when any custom item is added) */}
-            {activeIngredients.some(
-              (ing) => !POPULAR_PANTRY_STAPLES.some((s) => s.name === ing)
-            ) && (
-              <div className="flex flex-wrap gap-1.5">
-                {activeIngredients
-                  .filter((ing) => !POPULAR_PANTRY_STAPLES.some((s) => s.name === ing))
-                  .map((ing) => (
+            {/* Extracted Selected Ingredients */}
+            {activeIngredients.length > 0 && (
+              <div className="pt-2 border-t border-[#F3F0E8] dark:border-stone-800">
+                <span className="block text-[11px] font-semibold text-stone-500 dark:text-stone-400 mb-2">
+                  Detected Ingredients ({activeIngredients.length}):
+                </span>
+                <div className="flex flex-wrap gap-1.5">
+                  {activeIngredients.map((ing) => (
                     <span
                       key={ing}
-                      className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full bg-[#EAF5EE] dark:bg-emerald-950/70 text-[#1E5E3A] dark:text-emerald-300 border border-[#CCE0D2] dark:border-emerald-800/70 text-xs font-semibold"
+                      className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-full bg-[#EAF5EE] dark:bg-emerald-950/70 text-[#1E5E3A] dark:text-emerald-300 border border-[#CCE0D2] dark:border-emerald-800/70 text-xs font-semibold animate-fade-in"
                     >
                       <span className="capitalize">{ing}</span>
                       <button
@@ -765,30 +951,9 @@ export const PantryHelper: React.FC = () => {
                       </button>
                     </span>
                   ))}
+                </div>
               </div>
             )}
-
-            {/* Symmetrical 3-Column Quick-Tap Staples Grid */}
-            <div className="grid grid-cols-3 sm:grid-cols-4 gap-2">
-              {POPULAR_PANTRY_STAPLES.map((staple) => {
-                const isSelected = activeIngredients.includes(staple.name);
-                return (
-                  <button
-                    key={staple.name}
-                    type="button"
-                    onClick={() => toggleStaple(staple.name)}
-                    className={`h-10 px-2 rounded-xl text-xs font-semibold transition-all cursor-pointer flex items-center justify-center gap-1.5 border ${
-                      isSelected
-                        ? "bg-[#1E5E3A] text-white border-[#1E5E3A] shadow-xs"
-                        : "bg-[#FAF9F5] hover:bg-[#EAF5EE] dark:bg-stone-800/80 dark:hover:bg-stone-700 text-stone-700 dark:text-stone-200 border-[#EAE5D9] dark:border-stone-700"
-                    }`}
-                  >
-                    <span className="text-sm leading-none shrink-0">{staple.emoji}</span>
-                    <span className="truncate">{staple.label}</span>
-                  </button>
-                );
-              })}
-            </div>
 
             {/* Step 2: Baby Age Stage */}
             <div className="pt-3 border-t border-[#F3F0E8] dark:border-stone-800">
@@ -819,8 +984,8 @@ export const PantryHelper: React.FC = () => {
               </div>
             </div>
 
-            {/* Step 3: Clean Single CTA */}
-            {activeIngredients.length > 0 && (
+            {/* Step 3: Clean Single CTA (Works directly with typed sentence or detected chips) */}
+            {(activeIngredients.length > 0 || inputText.trim().length > 0) && (
               <div className="pt-1">
                 <Button
                   type="button"
@@ -832,9 +997,11 @@ export const PantryHelper: React.FC = () => {
                   <span>
                     {isGenerating
                       ? "Creating Baby Recipe..."
-                      : `Create Custom Recipe (${activeIngredients.length} ${
-                          activeIngredients.length === 1 ? "ingredient" : "ingredients"
-                        })`}
+                      : activeIngredients.length > 0
+                        ? `Create Custom Recipe (${activeIngredients.length} ${
+                            activeIngredients.length === 1 ? "ingredient" : "ingredients"
+                          })`
+                        : "Create Custom Recipe"}
                   </span>
                 </Button>
               </div>
@@ -857,46 +1024,8 @@ export const PantryHelper: React.FC = () => {
             )}
           </div>
 
-          {/* INITIAL STATE: 1-TAP VIDEO-FRIENDLY COMBOS OR MATCHED COOKBOOK RECIPES */}
-          {activeIngredients.length === 0 ? (
-            <div className="bg-white dark:bg-stone-900 rounded-[24px] border border-[#EBE8DF] dark:border-stone-800 p-4 sm:p-5 shadow-2xs">
-              <div className="flex items-center justify-between mb-3">
-                <div>
-                  <h2 className="text-sm sm:text-base font-serif font-bold text-[#184D30] dark:text-emerald-400">
-                    Quick 1-Tap Meal Ideas
-                  </h2>
-                  <p className="text-[11px] text-stone-500 dark:text-stone-400">
-                    Tap any combination to generate a complete baby recipe right away.
-                  </p>
-                </div>
-                <Wand2 className="w-4 h-4 text-[#48B774] shrink-0" />
-              </div>
-
-              <div className="space-y-2">
-                {QUICK_COMBO_IDEAS.map((combo) => (
-                  <button
-                    key={combo.title}
-                    type="button"
-                    onClick={() => handleTriggerGenerate(0, combo.ingredients)}
-                    className="w-full flex items-center justify-between gap-3 p-3 rounded-2xl bg-[#FAF9F5] hover:bg-[#EAF5EE]/70 dark:bg-stone-800/70 dark:hover:bg-stone-800 border border-[#ECE7DC] dark:border-stone-700 text-left transition-all cursor-pointer group"
-                  >
-                    <div className="min-w-0">
-                      <div className="text-xs sm:text-sm font-bold text-stone-900 dark:text-stone-100 group-hover:text-[#1E5E3A] dark:group-hover:text-emerald-400 transition-colors">
-                        {combo.title}
-                      </div>
-                      <div className="text-[11px] text-stone-500 dark:text-stone-400 mt-0.5">
-                        {combo.subtitle} &bull; {combo.ingredients.join(" + ")}
-                      </div>
-                    </div>
-                    <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-white dark:bg-stone-900 border border-[#DCEADE] dark:border-stone-700 text-[11px] font-semibold text-[#1E5E3A] dark:text-emerald-400 shrink-0">
-                      <span>Create</span>
-                      <ArrowRight className="w-3 h-3" />
-                    </span>
-                  </button>
-                ))}
-              </div>
-            </div>
-          ) : (
+          {/* MATCHED COOKBOOK RECIPES (Only shown once user enters ingredients) */}
+          {activeIngredients.length > 0 && (
             <div>
               <div className="flex items-center justify-between mb-3 px-1">
                 <div>
@@ -904,7 +1033,7 @@ export const PantryHelper: React.FC = () => {
                     Cookbook Matches ({matchedRecipes.length})
                   </h2>
                   <p className="text-[11px] text-stone-500 dark:text-stone-400">
-                    Recipes containing 2 or more of your selected ingredients.
+                    Recipes containing 2 or more of your ingredients.
                   </p>
                 </div>
               </div>
@@ -915,7 +1044,7 @@ export const PantryHelper: React.FC = () => {
                   <span>
                     {generatedRecipe
                       ? "No exact cookbook match found for all ingredients, so we crafted the custom recipe above just for your kitchen."
-                      : "Select at least 2 ingredients to see matching cookbook recipes, or tap Create Custom Recipe above."}
+                      : "Tap Create Custom Recipe above to generate a tailor-made baby recipe from your ingredients."}
                   </span>
                 </div>
               ) : (
