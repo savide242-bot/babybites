@@ -64,6 +64,67 @@
 
   <body>
     <div id="root"></div>
+    <script>
+      (function () {
+        var RECOVERY_KEY = 'pwa_recovery_timestamp';
+        var COOLDOWN_MS = 5 * 60 * 1000;
+
+        function canRecoverNow() {
+          try {
+            var last = sessionStorage.getItem(RECOVERY_KEY);
+            if (last && Date.now() - Number(last) < COOLDOWN_MS) return false;
+            sessionStorage.setItem(RECOVERY_KEY, String(Date.now()));
+            return true;
+          } catch (e) {
+            return false;
+          }
+        }
+
+        function healBeforeMount() {
+          if (window.__babybitesMounted) return;
+          var root = document.getElementById('root');
+          if (root && root.childElementCount > 0) return;
+          if (!canRecoverNow()) return;
+
+          var cleanup = [];
+          if ('serviceWorker' in navigator) {
+            cleanup.push(
+              navigator.serviceWorker.getRegistrations().then(function (regs) {
+                return Promise.all(
+                  regs.map(function (reg) {
+                    if (reg.waiting) reg.waiting.postMessage({ type: 'SKIP_WAITING' });
+                    return reg.unregister().catch(function () {});
+                  })
+                );
+              })
+            );
+          }
+          if ('caches' in window) {
+            cleanup.push(
+              caches.keys().then(function (names) {
+                return Promise.all(names.map(function (n) { return caches.delete(n); }));
+              })
+            );
+          }
+
+          Promise.all(cleanup)
+            .catch(function () {})
+            .finally(function () {
+              var sep = window.location.search ? '&' : '?';
+              window.location.replace(window.location.pathname + window.location.search + sep + 'v=' + Date.now());
+            });
+        }
+
+        window.addEventListener('error', function () {
+          setTimeout(healBeforeMount, 50);
+        });
+        window.addEventListener('unhandledrejection', function () {
+          setTimeout(healBeforeMount, 50);
+        });
+        // Watchdog: if React fails to mount within 8s, recover from stale SW/cache automatically
+        setTimeout(healBeforeMount, 8000);
+      })();
+    </script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>
