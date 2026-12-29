@@ -51,9 +51,9 @@ Deno.serve(async (req) => {
     // Notification payload
     const notification: NotificationPayload = {
       title: "🎉 BabyBites Updated!",
-      body: "New features and improvements are now available. Click to update now.",
-      icon: "/icon-192x192.png",
-      badge: "/icon-192x192.png",
+      body: "New improvements are ready. Tap to load the latest version automatically.",
+      icon: "/icon-192.png",
+      badge: "/icon-192.png",
       tag: "app-update",
       data: { 
         action: 'update',

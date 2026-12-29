@@ -913,6 +913,147 @@ Deno.serve(async (req) => {
         break;
       }
 
+      // 10. BROADCAST STRUCTURED EMAIL TO ALL ACTIVE USERS (WITH ADMIN CC)
+      case 'broadcast_email': {
+        const resendApiKey = Deno.env.get('RESEND_API_KEY');
+        const fromEmail = Deno.env.get('RESEND_FROM_EMAIL') || 'BabyBites <access@app.babybites.space>';
+        const appUrl = Deno.env.get('APP_URL') || 'https://app.babybites.space';
+
+        if (!resendApiKey) {
+          return new Response(
+            JSON.stringify({ error: 'RESEND_API_KEY is not configured in Supabase Secrets' }),
+            { status: 500, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+          );
+        }
+
+        const subject = (body.subject || 'BabyBites Service Update').toString().trim();
+        const preheader = (body.preheader || subject).toString().trim();
+        const eyebrow = (body.eyebrow || 'BabyBites Update').toString().trim();
+        const headline = (body.headline || subject).toString().trim();
+        const introTemplate = (body.introHtml || body.body || '').toString().trim();
+        const planBadge = body.planBadge;
+        const callout = body.callout;
+        const stepsTitle = body.stepsTitle;
+        const steps = Array.isArray(body.steps) ? body.steps : undefined;
+        const ctaLabel = (body.ctaLabel || 'Open BabyBites →').toString().trim();
+        const ctaUrl = (body.ctaUrl || appUrl).toString().trim();
+        const closingHtml = body.closingHtml;
+        const footerNote = (body.footerNote || 'You received this service update as a registered BabyBites member.').toString().trim();
+        const onlyEmail = body.onlyEmail ? body.onlyEmail.toString().trim().toLowerCase() : null;
+
+        if (!introTemplate) {
+          return new Response(
+            JSON.stringify({ error: 'introHtml or body is required' }),
+            { status: 400, headers: { ...corsHeaders, 'Content-Type': 'application/json' } }
+          );
+        }
+
+        const PLACEHOLDER_RECIPIENT_NAMES = new Set(['loving mom', 'loving mother', 'mom', 'user', 'parent', '']);
+        const { data: usersData, error: listUsersError } = await supabaseAdmin.auth.admin.listUsers({ perPage: 200 });
+        if (listUsersError) throw listUsersError;
+
+        const { data: profiles } = await supabaseAdmin
+          .from('profiles')
+          .select('id, mother_name, full_name, is_banned');
+
+        const profileMap = new Map(
+          (profiles || []).map((p: any) => [p.id, p])
+        );
+
+        const recipients = (usersData?.users || [])
+          .filter((u: any) => {
+            if (!u.email || !u.email.includes('@')) return false;
+            const prof: any = profileMap.get(u.id);
+            if (prof?.is_banned) return false;
+            if (onlyEmail && u.email.toLowerCase().trim() !== onlyEmail) return false;
+            return true;
+          })
+          .map((u: any) => {
+            const prof: any = profileMap.get(u.id);
+            const rawName = (
+              prof?.mother_name ||
+              prof?.full_name ||
+              u.user_metadata?.mother_name ||
+              u.user_metadata?.full_name ||
+              ''
+            ).toString().trim();
+            const firstName = PLACEHOLDER_RECIPIENT_NAMES.has(rawName.toLowerCase())
+              ? ''
+              : rawName.split(/\s+/)[0];
+            return {
+              id: u.id,
+              email: u.email.trim(),
+              greetingName: firstName || 'there',
+            };
+          });
+
+        let emailSuccess = 0;
+        let emailFailed = 0;
+        const sentTo: string[] = [];
+        const failedTo: Array<{ email: string; error: string }> = [];
+
+        for (const recipient of recipients) {
+          const personalizedIntro = introTemplate.replace(/\{\{name\}\}/g, recipient.greetingName);
+          const html = renderBabyBitesEmail({
+            preheader,
+            eyebrow,
+            headline,
+            introHtml: personalizedIntro,
+            appUrl,
+            ...(planBadge ? { planBadge } : {}),
+            ...(callout ? { callout } : {}),
+            cta: {
+              label: ctaLabel,
+              url: ctaUrl,
+            },
+            ...(stepsTitle && steps ? { stepsTitle, steps } : {}),
+            ...(closingHtml ? { closingHtml } : {}),
+            footerNote,
+          });
+
+          try {
+            const recipientLower = recipient.email.toLowerCase().trim();
+            const res = await fetch('https://api.resend.com/emails', {
+              method: 'POST',
+              headers: {
+                Authorization: `Bearer ${resendApiKey}`,
+                'Content-Type': 'application/json',
+              },
+              body: JSON.stringify({
+                from: fromEmail,
+                to: [recipient.email],
+                ...(recipientLower !== 'savide242@gmail.com' ? { cc: ['savide242@gmail.com'] } : {}),
+                subject,
+                html,
+              }),
+            });
+
+            if (res.ok) {
+              emailSuccess++;
+              sentTo.push(recipient.email);
+            } else {
+              emailFailed++;
+              const errData = await res.json().catch(() => ({}));
+              failedTo.push({ email: recipient.email, error: errData?.message || `HTTP ${res.status}` });
+            }
+          } catch (mailErr: any) {
+            emailFailed++;
+            failedTo.push({ email: recipient.email, error: mailErr?.message || 'Network error' });
+          }
+        }
+
+        result = {
+          success: emailFailed === 0,
+          message: `Broadcast email processed: ${emailSuccess} sent, ${emailFailed} failed.`,
+          totalRecipients: recipients.length,
+          emailSuccess,
+          emailFailed,
+          sentTo,
+          failedTo,
+        };
+        break;
+      }
+
       default:
         return new Response(
           JSON.stringify({ error: `Unknown action: ${action}` }),
