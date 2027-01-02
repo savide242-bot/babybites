@@ -48,8 +48,8 @@ Deno.serve(async (req) => {
     const notification: NotificationPayload = {
       title: title || `🍽️ Meal Time!`,
       body: body || `Time to prepare baby's meal!`,
-      icon: '/icon-192x192.png',
-      badge: '/icon-192x192.png',
+      icon: 'https://app.babybites.space/icon-192.png',
+      badge: 'https://app.babybites.space/icon-192.png',
       tag: `meal-reminder-${targetMealType}`,
       data: { url: '/planner', mealType: targetMealType },
     };

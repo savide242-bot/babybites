@@ -74,3 +74,6 @@ verify_jwt = false
 
 [functions.hotmart-webhook]
 verify_jwt = false
+
+[functions.community-notify]
+verify_jwt = false

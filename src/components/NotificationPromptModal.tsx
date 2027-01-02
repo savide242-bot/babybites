@@ -5,7 +5,8 @@ import { Bell, CheckCircle, AlertCircle } from 'lucide-react';
 import { usePushNotifications } from '@/hooks/usePushNotifications';
 import { supabase } from '@/integrations/supabase/client';
 
-const STORAGE_KEY = 'push_prompt_shown_v5';
+const STORAGE_KEY = 'push_prompt_shown_v6';
+const DISMISS_UNTIL_KEY = 'push_prompt_dismissed_until_v1';
 
 export const NotificationPromptModal = () => {
   const [isOpen, setIsOpen] = useState(false);
@@ -17,6 +18,8 @@ export const NotificationPromptModal = () => {
     if (!isSupported) return;
     if (isSubscribed) return; // Already subscribed
     if (localStorage.getItem(STORAGE_KEY) === 'true') return;
+    const dismissedUntil = Number(localStorage.getItem(DISMISS_UNTIL_KEY) || 0);
+    if (dismissedUntil > Date.now()) return;
     if (typeof Notification !== 'undefined' && Notification.permission === 'denied') return;
 
     const check = async () => {
@@ -36,7 +39,7 @@ export const NotificationPromptModal = () => {
         return;
       }
       
-      setTimeout(() => setIsOpen(true), 2000);
+      setTimeout(() => setIsOpen(true), 2200);
     };
     check();
   }, [isSupported, isSubscribed]);
@@ -50,6 +53,7 @@ export const NotificationPromptModal = () => {
     if (success) {
       setActivationResult('success');
       localStorage.setItem(STORAGE_KEY, 'true');
+      localStorage.removeItem(DISMISS_UNTIL_KEY);
       // Auto-close after showing success
       setTimeout(() => setIsOpen(false), 1500);
     } else {
@@ -59,6 +63,10 @@ export const NotificationPromptModal = () => {
   };
 
   const handleDismiss = () => {
+    // Ask again after 24 hours if not yet activated
+    try {
+      localStorage.setItem(DISMISS_UNTIL_KEY, String(Date.now() + 24 * 60 * 60 * 1000));
+    } catch {}
     setIsOpen(false);
   };
 
@@ -85,14 +93,12 @@ export const NotificationPromptModal = () => {
           {activationResult !== 'success' && (
             <DialogDescription className="text-center space-y-3 pt-2">
               <p className="text-base">
-                Get gentle reminders throughout the day for your baby's meals:
+                Get helpful notifications for your baby's meals and community conversations:
               </p>
               <ul className="text-left space-y-2 text-sm">
-                <li>🍳 <strong>Breakfast</strong> — 7:00</li>
-                <li>🍎 <strong>Morning Snack</strong> — 10:00</li>
-                <li>🥗 <strong>Lunch</strong> — 12:00</li>
-                <li>🍌 <strong>Afternoon Snack</strong> — 15:00</li>
-                <li>🍽️ <strong>Dinner</strong> — 19:00</li>
+                <li>🍳 <strong>Meal Reminders</strong> — Breakfast, Lunch & Dinner</li>
+                <li>💬 <strong>Community Replies</strong> — Instant alerts when someone replies or @mentions you</li>
+                <li>🥑 <strong>New Age Tips</strong> — Fresh recipes tailored to your baby's month</li>
               </ul>
             </DialogDescription>
           )}

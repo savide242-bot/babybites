@@ -659,10 +659,10 @@ const ProgressReports = () => {
             <Award className="w-12 h-12 text-muted-foreground/50 mx-auto mb-3" />
             <h3 className="font-semibold text-foreground mb-1">No data yet</h3>
             <p className="text-sm text-muted-foreground mb-4">
-              Start logging growth records and meals to see expert analysis
+              Start logging your baby's meals in the weekly planner to see expert analysis
             </p>
-            <Button onClick={() => window.location.assign('/growth')} className="rounded-xl">
-              Go to Growth Tracker
+            <Button onClick={() => window.location.assign('/planner')} className="rounded-xl">
+              Go to Meal Planner
             </Button>
           </Card>
         )}

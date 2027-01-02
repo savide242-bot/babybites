@@ -100,6 +100,28 @@ export function usePushNotifications() {
       .update({ timezone: Intl.DateTimeFormat().resolvedOptions().timeZone })
       .eq('id', userId);
 
+    // Seed default meal reminder times only if this user doesn't have any yet
+    try {
+      const { data: existingTimes } = await supabase
+        .from('baby_meal_times')
+        .select('id')
+        .eq('user_id', userId)
+        .limit(1);
+
+      if (!existingTimes || existingTimes.length === 0) {
+        const defaultTimes = [
+          { user_id: userId, meal_type: 'breakfast', enabled: true, preferred_hour: 7, preferred_minute: 30 },
+          { user_id: userId, meal_type: 'morning-snack', enabled: false, preferred_hour: 10, preferred_minute: 0 },
+          { user_id: userId, meal_type: 'lunch', enabled: true, preferred_hour: 12, preferred_minute: 30 },
+          { user_id: userId, meal_type: 'afternoon-snack', enabled: false, preferred_hour: 15, preferred_minute: 30 },
+          { user_id: userId, meal_type: 'dinner', enabled: true, preferred_hour: 18, preferred_minute: 0 },
+        ];
+        await supabase.from('baby_meal_times').upsert(defaultTimes, { onConflict: 'user_id,meal_type' });
+      }
+    } catch (mealTimesErr) {
+      console.warn('Could not seed default meal times:', mealTimesErr);
+    }
+
     console.log('✅ Push subscription saved successfully to DB');
     setIsSubscribed(true);
     return true;

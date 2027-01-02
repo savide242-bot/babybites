@@ -1,4 +1,5 @@
 import React, { useState, useEffect, useRef } from "react";
+import { useSearchParams } from "react-router-dom";
 import { supabase } from "@/integrations/supabase/client";
 import { 
   Heart, MessageCircle, Share2, Bookmark, Plus, 
@@ -18,6 +19,15 @@ import CreateStoryModal from "@/components/community/CreateStoryModal";
 import CreatePostModal from "@/components/community/CreatePostModal";
 import ReportPostModal from "@/components/community/ReportPostModal";
 import PostCarousel from "@/components/community/PostCarousel";
+import CommentsDrawer, { DrawerCommentItem } from "@/components/community/CommentsDrawer";
+import MentionInput from "@/components/community/MentionInput";
+import {
+  CommunityMember,
+  extractMentionsFromText,
+  notifyCommunityActivity,
+  renderTextWithMentions,
+} from "@/services/communityNotifyService";
+import { useFeatureRelease } from "@/hooks/useFeatureRelease";
 import { 
   getDeletedPostIds, 
   deletePostGlobally 
@@ -112,6 +122,8 @@ const INITIAL_AUTHOR_FOLLOWERS: Record<string, number> = {
 };
 
 export const Community: React.FC = () => {
+  const [searchParams, setSearchParams] = useSearchParams();
+  const { isStagingEnabled } = useFeatureRelease();
   const { unreadCount: communityUnread, summary: notificationSummary, markAllAsRead } = useCommunityNotifications();
   const [currentUserEmail, setCurrentUserEmail] = useState<string | null>(null);
   const [currentUserId, setCurrentUserId] = useState<string>("guest");
@@ -205,7 +217,10 @@ export const Community: React.FC = () => {
     }
   });
   const [replyInputByPost, setReplyInputByPost] = useState<Record<string, string>>({});
+  const [explicitTagsByPost, setExplicitTagsByPost] = useState<Record<string, Array<{ id: string; name: string }>>>({});
   const [submittingComment, setSubmittingComment] = useState<Record<string, boolean>>({});
+  const [communityMembers, setCommunityMembers] = useState<CommunityMember[]>([]);
+  const [activeCommentsPost, setActiveCommentsPost] = useState<Post | null>(null);
 
   // Initialize Auth & Feed
   useEffect(() => {
@@ -338,23 +353,30 @@ export const Community: React.FC = () => {
         console.error("Error fetching forum_posts:", error);
       }
 
-      // Fetch author profiles for all post user_ids
-      const userIds = (!error && data) ? [...new Set(data.map((p: any) => p.user_id).filter(Boolean))] : [];
+      // Fetch all active community member profiles for posts, commenters, and @mention autocomplete
       let profilesMap: Record<string, any> = {};
-      if (userIds.length > 0) {
-        try {
-          const { data: profs } = await supabase
-            .from("profiles")
-            .select("id, mother_name, full_name, baby_name, avatar_url")
-            .in("id", userIds);
-          if (profs) {
-            profs.forEach((pr: any) => {
-              profilesMap[pr.id] = pr;
-            });
-          }
-        } catch (profErr) {
-          console.warn("Profiles fetch notice:", profErr);
+      try {
+        const { data: profs } = await supabase
+          .from("profiles")
+          .select("id, mother_name, full_name, baby_name, avatar_url, is_banned");
+        if (profs) {
+          const membersList: CommunityMember[] = [];
+          profs.forEach((pr: any) => {
+            profilesMap[pr.id] = pr;
+            const resolvedName = (pr.mother_name || pr.full_name || "").trim();
+            if (!pr.is_banned && resolvedName && resolvedName.toLowerCase() !== "loving mom") {
+              membersList.push({
+                id: pr.id,
+                name: resolvedName,
+                baby: pr.baby_name ? `Mom of ${pr.baby_name}` : undefined,
+                avatar: pr.avatar_url || "",
+              });
+            }
+          });
+          setCommunityMembers(membersList);
         }
+      } catch (profErr) {
+        console.warn("Profiles fetch notice:", profErr);
       }
 
       // Fetch user's liked posts to accurately display liked status
@@ -695,7 +717,27 @@ export const Community: React.FC = () => {
     }
   };
 
+  // Open post & comments automatically if opened from a notification link (?post=ID)
+  useEffect(() => {
+    const targetPostId = searchParams.get("post");
+    if (!targetPostId || posts.length === 0) return;
+    const found = posts.find((p) => p.id === targetPostId);
+    if (found) {
+      setActiveCommentsPost(found);
+      const nextParams = new URLSearchParams(searchParams);
+      nextParams.delete("post");
+      setSearchParams(nextParams, { replace: true });
+    }
+  }, [searchParams, posts]);
+
   const toggleComments = async (postId: string) => {
+    if (isStagingEnabled) {
+      const target = posts.find((p) => p.id === postId) || null;
+      if (target) {
+        setActiveCommentsPost(target);
+        return;
+      }
+    }
     const nextState = !expandedComments[postId];
     setExpandedComments((prev) => ({ ...prev, [postId]: nextState }));
   };
@@ -711,11 +753,12 @@ export const Community: React.FC = () => {
 
     try {
       const { data: { session } } = await supabase.auth.getSession();
+      const uid = session?.user?.id || currentUserId;
 
       const newCommentObj: CommentItem = {
         id: "c-" + Date.now(),
         post_id: post.id,
-        user_id: session?.user?.id || currentUserId,
+        user_id: uid,
         author_name: currentUserName,
         author_baby: currentUserBaby,
         content: text,
@@ -723,10 +766,38 @@ export const Community: React.FC = () => {
       };
 
       if (session?.user && !post.id.startsWith("sample-")) {
-        await supabase.from("post_comments").insert({
-          post_id: post.id,
-          user_id: session.user.id,
-          content: text,
+        const { data: insertedComment } = await supabase
+          .from("post_comments")
+          .insert({
+            post_id: post.id,
+            user_id: session.user.id,
+            content: text,
+          })
+          .select()
+          .single();
+
+        if (insertedComment?.id) {
+          newCommentObj.id = insertedComment.id;
+          newCommentObj.created_at = insertedComment.created_at || newCommentObj.created_at;
+        }
+
+        // Dispatch Push + Email notifications for @mentions, @all, or post comment
+        const parsed = extractMentionsFromText(text, communityMembers, explicitTagsByPost[post.id] || []);
+        const eventType = parsed.mentionAll
+          ? "mention_all"
+          : parsed.mentionedUserIds.length > 0
+          ? "mention"
+          : "post_comment";
+
+        notifyCommunityActivity({
+          eventType,
+          postId: post.id,
+          actorId: session.user.id,
+          actorName: currentUserName,
+          contentExcerpt: text,
+          postAuthorId: post.user_id,
+          mentionedUserIds: parsed.mentionedUserIds,
+          mentionAll: parsed.mentionAll,
         });
       }
 
@@ -740,6 +811,7 @@ export const Community: React.FC = () => {
       );
 
       setReplyInputByPost((prev) => ({ ...prev, [post.id]: "" }));
+      setExplicitTagsByPost((prev) => ({ ...prev, [post.id]: [] }));
       toast.success("Comment posted with love! ❤️");
     } catch (err: any) {
       console.error(err);
@@ -1126,7 +1198,7 @@ export const Community: React.FC = () => {
                 {!hasMedia && (
                   <div className="px-5 py-4 my-2 mx-3 sm:mx-4 bg-gradient-to-br from-[#FAF9F5] to-[#EAF5EF]/50 dark:from-stone-900/90 dark:to-[#16221a] rounded-2xl border border-emerald-100/80 dark:border-stone-800 shadow-2xs">
                     <p className="text-sm sm:text-base text-stone-900 dark:text-stone-100 font-sans leading-relaxed whitespace-pre-line font-medium">
-                      {post.content}
+                      {renderTextWithMentions(post.content)}
                     </p>
                   </div>
                 )}
@@ -1282,7 +1354,7 @@ export const Community: React.FC = () => {
                       </span>
                       {post.content.length > 120 && !expandedCaptions[post.id] ? (
                         <>
-                          <span>{post.content.slice(0, 120).trim()}... </span>
+                          <span>{renderTextWithMentions(post.content.slice(0, 120).trim())}<span>... </span></span>
                           <button
                             type="button"
                             onClick={() => setExpandedCaptions((prev) => ({ ...prev, [post.id]: true }))}
@@ -1293,7 +1365,7 @@ export const Community: React.FC = () => {
                         </>
                       ) : (
                         <>
-                          <span>{post.content} </span>
+                          <span>{renderTextWithMentions(post.content)} </span>
                           {post.content.length > 120 && (
                             <button
                               type="button"
@@ -1309,62 +1381,124 @@ export const Community: React.FC = () => {
                   </div>
                 )}
 
-                {/* 6. Expandable Comments Section */}
-                <div className="px-4 pb-3">
-                  {post.comments_count > 0 && (
-                    <button
-                      onClick={() => toggleComments(post.id)}
-                      className="text-xs text-gray-500 dark:text-stone-400 hover:text-gray-700 font-medium mb-2 block"
-                    >
-                      {isExpanded
-                        ? "Hide comments"
-                        : `View all ${post.comments_count} ${post.comments_count === 1 ? "comment" : "comments"}`}
-                    </button>
-                  )}
-
-                  {isExpanded && (
-                    <div className="space-y-2 mb-3 bg-gray-50/70 dark:bg-stone-900/50 p-3 rounded-2xl border border-gray-100 dark:border-stone-800/60 max-h-48 overflow-y-auto no-scrollbar">
-                      {postComments.length === 0 ? (
-                        <p className="text-[11px] text-gray-400 dark:text-stone-500 italic">No comments yet. Be the first to cheer this mom!</p>
-                      ) : (
-                        postComments.map((c) => (
-                          <div key={c.id} className="text-xs">
-                            <span className="font-bold text-gray-900 dark:text-stone-200 mr-1.5">{c.author_name}</span>
-                            <span className="text-gray-700 dark:text-stone-300">{c.content}</span>
+                {/* 6. Social Comments Preview (Admin staging) or legacy inline comments */}
+                {isStagingEnabled ? (
+                  <div className="px-4 pb-3">
+                    {postComments.slice(-2).length > 0 && (
+                      <div className="space-y-1 mb-1.5">
+                        {postComments.slice(-2).map((c) => (
+                          <div
+                            key={c.id}
+                            onClick={() => setActiveCommentsPost(post)}
+                            className="text-xs leading-snug cursor-pointer hover:opacity-85"
+                          >
+                            <span className="font-bold text-gray-900 dark:text-stone-100 mr-1.5">{c.author_name}</span>
+                            <span className="text-gray-700 dark:text-stone-300">{renderTextWithMentions(c.content)}</span>
                           </div>
-                        ))
-                      )}
-                    </div>
-                  )}
+                        ))}
+                      </div>
+                    )}
 
-                  {/* 7. Quick Comment Input */}
-                  <form
-                    onSubmit={(e) => {
-                      e.preventDefault();
-                      handleSendComment(post);
-                    }}
-                    className="flex items-center gap-2 pt-1 border-t border-[#EBE8DF]/50 dark:border-stone-800/50"
-                  >
-                    <input
-                      type="text"
-                      placeholder="Add a comment with love..."
-                      value={currentReply}
-                      onChange={(e) =>
-                        setReplyInputByPost((prev) => ({ ...prev, [post.id]: e.target.value }))
-                      }
-                      className="flex-1 text-xs bg-transparent border-0 text-gray-800 dark:text-stone-200 placeholder-gray-400 dark:placeholder-stone-500 focus:outline-none focus:ring-0 py-1 px-0"
-                    />
-                    {currentReply.trim() && (
+                    {(post.comments_count > 0 || postComments.length > 0) && (
                       <button
-                        type="submit"
-                        disabled={isPostingReply}
-                        className="text-xs font-bold text-[#0095F6] hover:text-[#1877F2] transition-colors disabled:opacity-50"
+                        type="button"
+                        onClick={() => setActiveCommentsPost(post)}
+                        className="text-xs text-stone-500 dark:text-stone-400 hover:text-[#1E5E3A] dark:hover:text-emerald-400 font-semibold mb-2 block cursor-pointer"
                       >
-                        {isPostingReply ? "..." : "Post"}
+                        View all {Math.max(post.comments_count, postComments.length)}{" "}
+                        {Math.max(post.comments_count, postComments.length) === 1 ? "comment" : "comments"}
                       </button>
                     )}
-                  </form>
-                </div>
+
+                    <form
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        handleSendComment(post);
+                      }}
+                      className="flex items-center gap-2 pt-1.5 border-t border-[#EBE8DF]/50 dark:border-stone-800/50"
+                    >
+                      <MentionInput
+                        mode="input"
+                        placeholder="Add a comment... use @ to mention or @all"
+                        value={currentReply}
+                        onChange={(val) =>
+                          setReplyInputByPost((prev) => ({ ...prev, [post.id]: val }))
+                        }
+                        members={communityMembers}
+                        onTaggedMember={(m) =>
+                          setExplicitTagsByPost((prev) => ({
+                            ...prev,
+                            [post.id]: [...(prev[post.id] || []), m],
+                          }))
+                        }
+                        onSubmit={() => handleSendComment(post)}
+                        className="w-full text-xs bg-transparent border-0 text-gray-800 dark:text-stone-200 placeholder-gray-400 dark:placeholder-stone-500 focus:outline-none py-1 px-0"
+                      />
+                      {currentReply.trim() && (
+                        <button
+                          type="submit"
+                          disabled={isPostingReply}
+                          className="text-xs font-bold text-[#1E5E3A] dark:text-emerald-400 hover:opacity-80 transition-opacity disabled:opacity-50 shrink-0"
+                        >
+                          {isPostingReply ? "..." : "Post"}
+                        </button>
+                      )}
+                    </form>
+                  </div>
+                ) : (
+                  <div className="px-4 pb-3">
+                    {post.comments_count > 0 && (
+                      <button
+                        onClick={() => toggleComments(post.id)}
+                        className="text-xs text-gray-500 dark:text-stone-400 hover:text-gray-700 font-medium mb-2 block"
+                      >
+                        {isExpanded
+                          ? "Hide comments"
+                          : `View all ${post.comments_count} ${post.comments_count === 1 ? "comment" : "comments"}`}
+                      </button>
+                    )}
+                    {isExpanded && (
+                      <div className="space-y-2 mb-3 bg-gray-50/70 dark:bg-stone-900/50 p-3 rounded-2xl border border-gray-100 dark:border-stone-800/60 max-h-48 overflow-y-auto no-scrollbar">
+                        {postComments.length === 0 ? (
+                          <p className="text-[11px] text-gray-400 dark:text-stone-500 italic">No comments yet. Be the first to cheer this mom!</p>
+                        ) : (
+                          postComments.map((c) => (
+                            <div key={c.id} className="text-xs">
+                              <span className="font-bold text-gray-900 dark:text-stone-200 mr-1.5">{c.author_name}</span>
+                              <span className="text-gray-700 dark:text-stone-300">{c.content}</span>
+                            </div>
+                          ))
+                        )}
+                      </div>
+                    )}
+                    <form
+                      onSubmit={(e) => {
+                        e.preventDefault();
+                        handleSendComment(post);
+                      }}
+                      className="flex items-center gap-2 pt-1 border-t border-[#EBE8DF]/50 dark:border-stone-800/50"
+                    >
+                      <input
+                        type="text"
+                        placeholder="Add a comment with love..."
+                        value={currentReply}
+                        onChange={(e) =>
+                          setReplyInputByPost((prev) => ({ ...prev, [post.id]: e.target.value }))
+                        }
+                        className="flex-1 text-xs bg-transparent border-0 text-gray-800 dark:text-stone-200 placeholder-gray-400 dark:placeholder-stone-500 focus:outline-none focus:ring-0 py-1 px-0"
+                      />
+                      {currentReply.trim() && (
+                        <button
+                          type="submit"
+                          disabled={isPostingReply}
+                          className="text-xs font-bold text-[#0095F6] hover:text-[#1877F2] transition-colors disabled:opacity-50"
+                        >
+                          {isPostingReply ? "..." : "Post"}
+                        </button>
+                      )}
+                    </form>
+                  </div>
+                )}
               </article>
             );
           })
@@ -1427,6 +1561,7 @@ export const Community: React.FC = () => {
         isOpen={isNewPostOpen}
         initialMode={initialPostMode}
         onClose={() => setIsNewPostOpen(false)}
+        members={communityMembers}
         onPostCreated={(newPost) => {
           setPosts((prev) => {
             if (prev.some((p) => p.id === newPost.id)) return prev;
@@ -1438,6 +1573,54 @@ export const Community: React.FC = () => {
           name: currentUserName,
           baby: currentUserBaby,
           avatar: currentUserAvatar,
+        }}
+      />
+
+      {/* Social Media Style Comments Sheet / Drawer */}
+      <CommentsDrawer
+        isOpen={!!activeCommentsPost}
+        onClose={() => setActiveCommentsPost(null)}
+        post={activeCommentsPost}
+        members={communityMembers}
+        currentUser={{
+          id: currentUserId,
+          name: currentUserName,
+          baby: currentUserBaby,
+          avatar: currentUserAvatar,
+          isAdmin: isAdminUser,
+        }}
+        onCommentAdded={(postId, newComment) => {
+          setCommentsByPost((prev) => ({
+            ...prev,
+            [postId]: [...(prev[postId] || []), newComment],
+          }));
+          setPosts((prev) =>
+            prev.map((p) => (p.id === postId ? { ...p, comments_count: p.comments_count + 1 } : p))
+          );
+        }}
+        onCommentsSynced={(postId, syncedComments: DrawerCommentItem[]) => {
+          setCommentsByPost((prev) => ({
+            ...prev,
+            [postId]: syncedComments,
+          }));
+          setPosts((prev) =>
+            prev.map((p) => (p.id === postId ? { ...p, comments_count: syncedComments.length } : p))
+          );
+        }}
+        onCommentDeleted={(postId, commentId) => {
+          setCommentsByPost((prev) => ({
+            ...prev,
+            [postId]: (prev[postId] || []).filter((c) => c.id !== commentId),
+          }));
+          setPosts((prev) =>
+            prev.map((p) =>
+              p.id === postId ? { ...p, comments_count: Math.max(0, p.comments_count - 1) } : p
+            )
+          );
+        }}
+        onOpenProfile={(authorName, uid) => {
+          setActiveCommentsPost(null);
+          handleOpenMotherProfile(authorName, false, uid);
         }}
       />
 

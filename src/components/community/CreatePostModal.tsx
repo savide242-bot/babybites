@@ -11,11 +11,18 @@ import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
 import { uploadCommunityMedia } from "@/services/communityService";
 import { compressImageToWebP } from "@/utils/imageCompressor";
+import MentionInput from "./MentionInput";
+import {
+  CommunityMember,
+  extractMentionsFromText,
+  notifyCommunityActivity,
+} from "@/services/communityNotifyService";
 
 interface CreatePostModalProps {
   isOpen: boolean;
   onClose: () => void;
   onPostCreated: (post: any) => void;
+  members?: CommunityMember[];
   currentUser?: {
     id: string;
     name: string;
@@ -47,6 +54,7 @@ export const CreatePostModal: React.FC<CreatePostModalProps> = ({
   isOpen,
   onClose,
   onPostCreated,
+  members = [],
   currentUser = {
     id: "guest",
     name: "Loving Mom",
@@ -71,6 +79,7 @@ export const CreatePostModal: React.FC<CreatePostModalProps> = ({
   // Content fields
   const [caption, setCaption] = useState("");
   const [selectedTopic, setSelectedTopic] = useState<string | null>(null);
+  const [explicitTags, setExplicitTags] = useState<Array<{ id: string; name: string }>>([]);
   const [isSubmitting, setIsSubmitting] = useState(false);
 
   const fileInputRef = useRef<HTMLInputElement>(null);
@@ -269,6 +278,21 @@ export const CreatePostModal: React.FC<CreatePostModalProps> = ({
       };
 
       onPostCreated(newPostObj);
+
+      // Notify @all or @mentioned moms when sharing a post
+      const parsedMentions = extractMentionsFromText(finalContent, members, explicitTags);
+      if (parsedMentions.mentionAll || parsedMentions.mentionedUserIds.length > 0) {
+        notifyCommunityActivity({
+          eventType: parsedMentions.mentionAll ? "mention_all" : "mention",
+          postId: insertedPost.id,
+          actorId: userId,
+          actorName: currentUser.name || "Loving Mom",
+          contentExcerpt: finalContent,
+          mentionedUserIds: parsedMentions.mentionedUserIds,
+          mentionAll: parsedMentions.mentionAll,
+        });
+      }
+
       toast.success(
         mediaItems.length > 1
           ? `Carousel with ${mediaItems.length} photos shared with all moms! 📸🎉`
@@ -290,6 +314,7 @@ export const CreatePostModal: React.FC<CreatePostModalProps> = ({
     setActiveCarouselIdx(0);
     setCaption("");
     setSelectedTopic(null);
+    setExplicitTags([]);
     setStep("media");
     onClose();
   };
@@ -416,11 +441,14 @@ export const CreatePostModal: React.FC<CreatePostModalProps> = ({
                   Your Question or Tip:
                 </label>
                 <div className="bg-white rounded-2xl p-4 border border-[#E8E1D3] shadow-xs focus-within:border-[#1E5E3A] focus-within:ring-2 focus-within:ring-[#1E5E3A]/15 transition-all">
-                  <Textarea
-                    placeholder="Type your question, experience, or weaning doubt here... other mothers will be able to answer, like, and support you!"
+                  <MentionInput
+                    mode="textarea"
+                    placeholder="Type your question, experience, or tip... use @ to tag a mom or @all to notify everyone!"
                     value={caption}
-                    onChange={(e) => setCaption(e.target.value)}
-                    className="w-full bg-transparent border-0 text-[#2C2720] placeholder:text-[#9E9689] resize-none text-sm leading-relaxed p-0 focus-visible:ring-0 min-h-[160px]"
+                    onChange={setCaption}
+                    members={members}
+                    onTaggedMember={(m) => setExplicitTags((prev) => [...prev, m])}
+                    className="w-full bg-transparent border-0 text-[#2C2720] placeholder:text-[#9E9689] resize-none text-sm leading-relaxed p-0 focus:outline-none min-h-[160px]"
                     autoFocus
                   />
                 </div>
@@ -695,11 +723,14 @@ export const CreatePostModal: React.FC<CreatePostModalProps> = ({
                       </div>
                     )}
                     <div className="flex-1">
-                      <Textarea
-                        placeholder="Write a caption... share how your baby liked this meal or share a quick tip!"
+                      <MentionInput
+                        mode="textarea"
+                        placeholder="Write a caption... type @ to mention a mom or @all!"
                         value={caption}
-                        onChange={(e) => setCaption(e.target.value)}
-                        className="w-full bg-transparent border-0 text-[#2C2720] placeholder:text-[#9E9689] resize-none text-sm p-0 focus-visible:ring-0 min-h-[76px]"
+                        onChange={setCaption}
+                        members={members}
+                        onTaggedMember={(m) => setExplicitTags((prev) => [...prev, m])}
+                        className="w-full bg-transparent border-0 text-[#2C2720] placeholder:text-[#9E9689] resize-none text-sm p-0 focus:outline-none min-h-[76px]"
                         autoFocus
                       />
                     </div>

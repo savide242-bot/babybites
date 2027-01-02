@@ -36,4 +36,5 @@ dist-ssr
 # Temporary media & references
 referencia/
 scripts/
+scratch/
 supabase/.temp/

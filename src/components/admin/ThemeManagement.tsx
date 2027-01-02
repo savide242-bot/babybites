@@ -31,7 +31,6 @@ const CORE_TABS = [
   { path: "/freezer", label: "Freezer Prep & Stash" },
   { path: "/allergens", label: "Allergen Safety Tracker" },
   { path: "/ingredient-swap", label: "Ingredient Swap" },
-  { path: "/growth", label: "Growth & Milestones" },
 ];
 
 const PRESET_BG_COLORS = [

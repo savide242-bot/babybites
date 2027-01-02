@@ -84,8 +84,8 @@ Deno.serve(async (req) => {
           const notification: NotificationPayload = {
             title: '🍽️ How was feeding today?',
             body: `Don't forget to log how ${babyName} ate today! Keep your streak going.`,
-            icon: '/icon-192x192.png',
-            badge: '/icon-192x192.png',
+            icon: 'https://app.babybites.space/icon-192.png',
+            badge: 'https://app.babybites.space/icon-192.png',
             tag: 'checkin-reminder',
             data: { url: '/' }
           };
@@ -150,8 +150,8 @@ Deno.serve(async (req) => {
             const notification: NotificationPayload = {
               title: '🔥 Your streak is at risk!',
               body: `Don't lose your ${streak.current_streak}-day streak! Log in today to keep it going.`,
-              icon: '/icon-192x192.png',
-              badge: '/icon-192x192.png',
+              icon: 'https://app.babybites.space/icon-192.png',
+              badge: 'https://app.babybites.space/icon-192.png',
               tag: 'streak-risk',
               data: { url: '/' }
             };
@@ -226,8 +226,8 @@ Deno.serve(async (req) => {
               const notification: NotificationPayload = {
                 title: '⏰ Challenge ending soon!',
                 body: `"${expiringChallenge.title}" ends tomorrow. Complete it to earn bonus points!`,
-                icon: '/icon-192x192.png',
-                badge: '/icon-192x192.png',
+                icon: 'https://app.babybites.space/icon-192.png',
+                badge: 'https://app.babybites.space/icon-192.png',
                 tag: 'challenge-expiring',
                 data: { url: '/' }
               };

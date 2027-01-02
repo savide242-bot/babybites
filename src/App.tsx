@@ -2,7 +2,7 @@ import { Toaster } from "@/components/ui/toaster";
 import { Toaster as Sonner } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { BrowserRouter, Routes, Route, useLocation } from "react-router-dom";
+import { BrowserRouter, Routes, Route, useLocation, Navigate } from "react-router-dom";
 import { ThemeProvider } from "next-themes";
 import { LanguageProvider } from "@/hooks/useLanguage";
 import { BabyProfileProvider } from "@/contexts/BabyProfileContext";
@@ -33,6 +33,8 @@ import SmartInstallBanner from "@/components/SmartInstallBanner";
 import { BadgeCelebrationModal } from "@/components/gamification/BadgeCelebrationModal";
 import { BadgeDetailModal } from "@/components/gamification/BadgeDetailModal";
 import { SubscriptionPaywallModal } from "@/components/subscription/SubscriptionPaywallModal";
+import { NotificationPromptModal } from "@/components/NotificationPromptModal";
+import { useFeatureRelease } from "@/hooks/useFeatureRelease";
 
 // Eagerly imported core navigation tabs and pages for INSTANT switching without white screen delay
 import Recipes from "./pages/Recipes";
@@ -79,6 +81,7 @@ const FULLSCREEN_ROUTES = ["/onboarding", "/first-day"];
 
 const AppContent = () => {
   const location = useLocation();
+  const { isStagingEnabled } = useFeatureRelease();
   
   // Check if current route should be fullscreen (no header/bottom nav)
   const isFullscreenRoute = FULLSCREEN_ROUTES.includes(location.pathname);
@@ -116,6 +119,7 @@ const AppContent = () => {
       <WhatsAppButton />
       <BirthdayCelebrationModal />
       <SmartInstallBanner />
+      {!isFullscreenRoute && !isAdminRoute && isStagingEnabled && <NotificationPromptModal />}
       <main className="flex-1 w-full max-w-full overflow-x-hidden min-w-0">
         <Suspense fallback={<PageLoader />}>
           <Routes>
@@ -135,7 +139,7 @@ const AppContent = () => {
           <Route path="/ingredient-swap" element={<IngredientSwap />} />
           <Route path="/advice" element={<Advice />} />
           <Route path="/bonus" element={<Bonus />} />
-          <Route path="/growth" element={<GrowthTracker />} />
+          <Route path="/growth" element={isStagingEnabled ? <Navigate to="/" replace /> : <GrowthTracker />} />
           <Route path="/scanner" element={<FoodAnalyzer />} />
           <Route path="/settings" element={<Settings />} />
           <Route path="/install" element={<Install />} />

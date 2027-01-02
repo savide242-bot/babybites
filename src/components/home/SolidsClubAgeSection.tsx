@@ -13,17 +13,23 @@ export interface MealCardData {
 
 interface AgeSectionProps {
   title: string;
+  badge?: string;
   cards: MealCardData[];
 }
 
-export const SolidsClubAgeSection: React.FC<AgeSectionProps> = ({ title, cards }) => {
+export const SolidsClubAgeSection: React.FC<AgeSectionProps> = ({ title, badge, cards }) => {
   return (
     <section className="mb-8 w-full max-w-full overflow-hidden">
       {/* Section Title in Elegant Serif Forest Green */}
-      <div className="flex items-center justify-between mb-3 px-1">
+      <div className="flex items-center justify-between gap-2 mb-3 px-1">
         <h2 className="text-2xl md:text-3xl font-serif font-bold text-forest tracking-tight">
           {title}
         </h2>
+        {badge && (
+          <span className="inline-flex items-center gap-1 px-2.5 py-1 rounded-full bg-[#E8F5ED] border border-[#CBE7D5] text-[#184D30] text-[11px] font-bold shrink-0">
+            ✨ {badge}
+          </span>
+        )}
       </div>
 
       {/* Horizontal Carousel of Meal Cards */}
