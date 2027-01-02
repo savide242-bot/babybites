@@ -6,7 +6,6 @@ import {
   Share,
   PlusSquare,
   ExternalLink,
-  RotateCw,
   ShieldCheck,
   Smartphone,
 } from 'lucide-react';
@@ -26,6 +25,7 @@ export const SmartInstallBanner: React.FC = () => {
   const [prompting, setPrompting] = useState(false);
   const [adminBypassed, setAdminBypassed] = useState(false);
   const [iosDismissed, setIosDismissed] = useState(false);
+  const [fallbackNotice, setFallbackNotice] = useState(false);
 
   useEffect(() => {
     const ua = navigator.userAgent || '';
@@ -72,6 +72,16 @@ export const SmartInstallBanner: React.FC = () => {
       const accepted = await promptToInstall();
       if (accepted) {
         toast.success('BabyBites installed! Opening app experience...');
+        return;
+      }
+      // If prompt was unavailable or browser blocked auto-prompt, show concise browser action tip
+      if (!installPrompt && !(window as any).__pwaInstallPrompt) {
+        setFallbackNotice(true);
+        toast.info(
+          deviceType === 'desktop'
+            ? 'Click the Install [⊕] icon in your browser address bar, or open BabyBites if already installed.'
+            : 'Tap Chrome menu (⋮) → Install app, or open BabyBites from your home screen if already installed.'
+        );
       }
     } finally {
       setPrompting(false);
@@ -136,17 +146,8 @@ export const SmartInstallBanner: React.FC = () => {
             </Button>
           ) : (
             <div className="space-y-3">
-              <Button
-                type="button"
-                size="lg"
-                onClick={() => window.location.reload()}
-                className="w-full h-12 rounded-2xl bg-[#1E5E3A] hover:bg-[#16482c] text-white font-bold text-sm shadow-md cursor-pointer"
-              >
-                <RotateCw className="w-4 h-4 mr-2" />
-                Reload to Trigger Installer
-              </Button>
-              <p className="text-xs text-stone-500 dark:text-stone-400">
-                Or tap Chrome menu <strong>(⋮)</strong> → <strong>Install app</strong>
+              <p className="text-xs text-stone-600 dark:text-stone-300 bg-stone-100 dark:bg-stone-800 rounded-xl p-3">
+                Chrome already showed the install dialog for this session. Tap Chrome&apos;s menu <strong>(⋮)</strong> → <strong>Install app</strong> (or the <strong>[⊕]</strong> icon in the address bar on desktop).
               </p>
             </div>
           )}
@@ -254,20 +255,26 @@ export const SmartInstallBanner: React.FC = () => {
   }
 
   return (
-    <div
-      role="alert"
-      className="w-full bg-[#1E5E3A] text-white px-3 sm:px-4 py-2 text-xs font-medium flex items-center justify-between gap-2 shadow-sm z-30"
-    >
+    <div className="w-full bg-[#1E5E3A] text-white px-3 sm:px-4 py-2 text-xs font-medium flex flex-wrap items-center justify-between gap-2 shadow-sm z-30">
       <span className="truncate">
-        Using browser mode — open the installed <strong>BabyBites App</strong> from your home screen for meal alerts.
+        {fallbackNotice
+          ? deviceType === 'desktop'
+            ? 'Already installed or prompt hidden — use the [⊕] / [↗] icon in your browser address bar or Chrome menu (⋮) → Install.'
+            : 'Already installed or prompt hidden — tap Chrome menu (⋮) → Install app, or launch BabyBites from your home screen.'
+          : (
+            <>
+              Using browser mode — open the installed <strong>BabyBites App</strong> from your home screen for meal alerts.
+            </>
+          )}
       </span>
       <button
         type="button"
-        onClick={() => window.location.reload()}
+        onClick={handleOneTapInstall}
+        disabled={prompting}
         className="inline-flex items-center gap-1 px-2.5 py-1 bg-white text-[#1E5E3A] font-bold text-[11px] rounded-full shrink-0 cursor-pointer"
       >
         <Download className="w-3 h-3" />
-        <span>Install</span>
+        <span>{prompting ? 'Opening...' : 'Install'}</span>
       </button>
     </div>
   );

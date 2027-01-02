@@ -18,8 +18,9 @@ export default defineConfig(({ mode }) => ({
     VitePWA({
       registerType: "autoUpdate",
       injectRegister: 'script',
-      includeAssets: ["favicon.png", "logo.png", "robots.txt"],
+      includeAssets: ["favicon.png", "logo.png", "icon-192.png", "icon-512.png", "robots.txt"],
       manifest: {
+        id: "/",
         name: "BabyBites",
         short_name: "BabyBites",
         description: "Discover 390+ pediatrician-approved baby food recipes, meal plans, and expert parenting advice for babies aged 6-24+ months.",
@@ -34,13 +35,25 @@ export default defineConfig(({ mode }) => ({
             src: "/icon-192.png",
             sizes: "192x192",
             type: "image/png",
-            purpose: "any maskable"
+            purpose: "any"
+          },
+          {
+            src: "/icon-192.png",
+            sizes: "192x192",
+            type: "image/png",
+            purpose: "maskable"
           },
           {
             src: "/icon-512.png",
             sizes: "512x512",
             type: "image/png",
-            purpose: "any maskable"
+            purpose: "any"
+          },
+          {
+            src: "/icon-512.png",
+            sizes: "512x512",
+            type: "image/png",
+            purpose: "maskable"
           }
         ]
       },
