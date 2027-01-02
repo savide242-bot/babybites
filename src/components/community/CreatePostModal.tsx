@@ -279,19 +279,21 @@ export const CreatePostModal: React.FC<CreatePostModalProps> = ({
 
       onPostCreated(newPostObj);
 
-      // Notify @all or @mentioned moms when sharing a post
+      // Notify community via Push + Email on @all, @mentions, or new post
       const parsedMentions = extractMentionsFromText(finalContent, members, explicitTags);
-      if (parsedMentions.mentionAll || parsedMentions.mentionedUserIds.length > 0) {
-        notifyCommunityActivity({
-          eventType: parsedMentions.mentionAll ? "mention_all" : "mention",
-          postId: insertedPost.id,
-          actorId: userId,
-          actorName: currentUser.name || "Loving Mom",
-          contentExcerpt: finalContent,
-          mentionedUserIds: parsedMentions.mentionedUserIds,
-          mentionAll: parsedMentions.mentionAll,
-        });
-      }
+      notifyCommunityActivity({
+        eventType: parsedMentions.mentionAll
+          ? "mention_all"
+          : parsedMentions.mentionedUserIds.length > 0
+          ? "mention"
+          : "new_post",
+        postId: insertedPost.id,
+        actorId: userId,
+        actorName: currentUser.name || "Loving Mom",
+        contentExcerpt: finalContent,
+        mentionedUserIds: parsedMentions.mentionedUserIds,
+        mentionAll: parsedMentions.mentionAll,
+      });
 
       toast.success(
         mediaItems.length > 1

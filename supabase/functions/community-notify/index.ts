@@ -17,7 +17,7 @@ const ICON_URL = `${APP_URL}/icon-192.png`;
 const ADMIN_CC_EMAIL = "savide242@gmail.com";
 
 interface CommunityNotifyPayload {
-  eventType: "post_comment" | "comment_reply" | "mention" | "mention_all";
+  eventType: "post_comment" | "comment_reply" | "mention" | "mention_all" | "new_post";
   postId: string;
   actorName: string;
   contentExcerpt: string;
@@ -69,16 +69,17 @@ Deno.serve(async (req) => {
     const actionUrl = postId ? `${APP_URL}/community?post=${encodeURIComponent(postId)}` : `${APP_URL}/community`;
     const actionPath = postId ? `/community?post=${encodeURIComponent(postId)}` : "/community";
 
-    // Build target map: userId -> reason priority ('mention_all' | 'mention' | 'reply' | 'comment')
-    const targetReasons = new Map<string, "mention_all" | "mention" | "reply" | "comment">();
+    // Build target map: userId -> reason priority ('mention_all' | 'mention' | 'reply' | 'comment' | 'new_post')
+    const targetReasons = new Map<string, "mention_all" | "mention" | "reply" | "comment" | "new_post">();
 
-    if (body.mentionAll || body.eventType === "mention_all") {
+    if (body.mentionAll || body.eventType === "mention_all" || body.eventType === "new_post") {
+      const reasonForAll = body.eventType === "new_post" && !body.mentionAll ? "new_post" : "mention_all";
       const { data: allProfiles } = await supabaseAdmin
         .from("profiles")
         .select("id, is_banned");
       (allProfiles || []).forEach((p: any) => {
         if (p.id && p.id !== actor.id && !p.is_banned) {
-          targetReasons.set(p.id, "mention_all");
+          targetReasons.set(p.id, reasonForAll);
         }
       });
     }
@@ -122,7 +123,7 @@ Deno.serve(async (req) => {
     });
 
     // Fetch auth emails + profile names for target users
-    const { data: usersPage } = await supabaseAdmin.auth.admin.listUsers({ perPage: 250 });
+    const { data: usersPage } = await supabaseAdmin.auth.admin.listUsers({ perPage: 1000 });
     const emailByUser = new Map<string, string>();
     (usersPage?.users || []).forEach((u: any) => {
       if (u.id && u.email) emailByUser.set(u.id, u.email.trim());
@@ -146,8 +147,19 @@ Deno.serve(async (req) => {
     let emailSuccess = 0;
     const expiredSubIds: string[] = [];
 
-    const buildCopy = (reason: "mention_all" | "mention" | "reply" | "comment", firstName: string) => {
+    const buildCopy = (reason: "mention_all" | "mention" | "reply" | "comment" | "new_post", firstName: string) => {
       const greeting = firstName ? `Hi ${firstName},` : "Hi there,";
+      if (reason === "new_post") {
+        return {
+          pushTitle: `🌱 ${actorName} shared a new post`,
+          pushBody: excerpt ? `"${excerpt}" — Tap to view in Community` : `Tap to open BabyBites Community and see ${actorName}'s new post.`,
+          emailSubject: `🌱 ${actorName} shared a new post in BabyBites Community`,
+          eyebrow: "New Community Post",
+          headline: `${actorName} shared something new`,
+          introHtml: `${greeting}<br><br><strong>${actorName}</strong> just published a new post in the BabyBites Parents Community:`,
+          ctaLabel: "View Post & Comment →",
+        };
+      }
       if (reason === "mention_all") {
         return {
           pushTitle: `📣 ${actorName} mentioned everyone (@all)`,
@@ -227,12 +239,8 @@ Deno.serve(async (req) => {
         }
       }
 
-      // Send email on mentions, @all, replies, OR when the user has no active push delivery
-      const shouldSendEmail =
-        reason === "mention_all" ||
-        reason === "mention" ||
-        reason === "reply" ||
-        !deliveredPushForUser;
+      // Always deliver BOTH Push (background via Service Worker) and Email
+      const shouldSendEmail = true;
 
       const recipientEmail = emailByUser.get(uid);
       if (resendApiKey && recipientEmail && shouldSendEmail) {

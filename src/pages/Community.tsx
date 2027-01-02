@@ -1377,33 +1377,28 @@ export const Community: React.FC = () => {
                   </div>
                 )}
 
-                {/* 6. Social Comments Preview + Full Comments Drawer Trigger */}
-                <div className="px-4 pb-3">
-                  {postComments.slice(-2).length > 0 && (
-                    <div className="space-y-1 mb-1.5">
-                      {postComments.slice(-2).map((c) => (
-                        <div
-                          key={c.id}
-                          onClick={() => setActiveCommentsPost(post)}
-                          className="text-xs leading-snug cursor-pointer hover:opacity-85"
-                        >
-                          <span className="font-bold text-gray-900 dark:text-stone-100 mr-1.5">{c.author_name}</span>
-                          <span className="text-gray-700 dark:text-stone-300">{renderTextWithMentions(c.content)}</span>
-                        </div>
-                      ))}
+                {/* 6. Organized Comments Trigger (Hidden by default — user chooses to open) + Quick Comment Input */}
+                <div className="px-4 pb-3 space-y-2">
+                  <button
+                    type="button"
+                    onClick={() => setActiveCommentsPost(post)}
+                    className="w-full flex items-center justify-between px-3 py-2 rounded-xl bg-[#F6F3EC] dark:bg-stone-800/70 hover:bg-[#EDE8DC] dark:hover:bg-stone-800 border border-[#E7E2D6] dark:border-stone-700/70 transition-colors cursor-pointer group"
+                  >
+                    <div className="flex items-center gap-2">
+                      <MessageCircle className="w-4 h-4 text-[#1E5E3A] dark:text-emerald-400" />
+                      <span className="text-xs font-bold text-stone-800 dark:text-stone-100">
+                        Comments
+                      </span>
+                      <span className="px-1.5 py-0.5 rounded-full text-[11px] font-bold bg-white dark:bg-stone-700 text-stone-700 dark:text-stone-200 border border-stone-200 dark:border-stone-600">
+                        {Math.max(post.comments_count, postComments.length)}
+                      </span>
                     </div>
-                  )}
-
-                  {(post.comments_count > 0 || postComments.length > 0) && (
-                    <button
-                      type="button"
-                      onClick={() => setActiveCommentsPost(post)}
-                      className="text-xs text-stone-500 dark:text-stone-400 hover:text-[#1E5E3A] dark:hover:text-emerald-400 font-semibold mb-2 block cursor-pointer"
-                    >
-                      View all {Math.max(post.comments_count, postComments.length)}{" "}
-                      {Math.max(post.comments_count, postComments.length) === 1 ? "comment" : "comments"}
-                    </button>
-                  )}
+                    <span className="text-[11px] font-semibold text-[#1E5E3A] dark:text-emerald-400 group-hover:underline">
+                      {Math.max(post.comments_count, postComments.length) > 0
+                        ? "View comments"
+                        : "Be the first"}
+                    </span>
+                  </button>
 
                   <form
                     onSubmit={(e) => {

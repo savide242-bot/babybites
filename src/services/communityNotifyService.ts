@@ -74,7 +74,7 @@ export function renderTextWithMentions(text: string): React.ReactNode {
 }
 
 export async function notifyCommunityActivity(params: {
-  eventType: "post_comment" | "comment_reply" | "mention" | "mention_all";
+  eventType: "post_comment" | "comment_reply" | "mention" | "mention_all" | "new_post";
   postId: string;
   actorId: string;
   actorName: string;
@@ -108,6 +108,8 @@ export async function notifyCommunityActivity(params: {
 
     const pushTitle = params.mentionAll
       ? `📣 ${params.actorName} mentioned everyone (@all)`
+      : params.eventType === "new_post"
+      ? `🌱 ${params.actorName} shared a new post`
       : params.eventType === "comment_reply"
       ? `↩️ ${params.actorName} replied to your comment`
       : params.eventType === "mention"
@@ -118,7 +120,7 @@ export async function notifyCommunityActivity(params: {
       ? `"${params.contentExcerpt.slice(0, 140)}" — Open BabyBites to see.`
       : "Open BabyBites Community to view.";
 
-    if (params.mentionAll) {
+    if (params.mentionAll || params.eventType === "new_post") {
       await supabase.functions.invoke("send-direct-push", {
         body: { title: pushTitle, body: pushBody },
       });
