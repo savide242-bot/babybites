@@ -1,359 +1,275 @@
 import React, { useState, useEffect } from 'react';
+import { useLocation } from 'react-router-dom';
 import { Button } from '@/components/ui/button';
-import { 
-  X, 
-  Download, 
-  Share, 
+import {
+  Download,
+  Share,
   PlusSquare,
+  ExternalLink,
+  RotateCw,
+  ShieldCheck,
   Smartphone,
-  CheckCircle2,
-  Sparkles
 } from 'lucide-react';
 import { usePWAInstall } from '@/hooks/usePWAInstall';
-import {
-  Dialog,
-  DialogContent,
-  DialogHeader,
-  DialogTitle,
-  DialogDescription,
-} from '@/components/ui/dialog';
+import { useAdminRole } from '@/hooks/useAdminRole';
 import { toast } from 'sonner';
 
 export const SmartInstallBanner: React.FC = () => {
-  const { installPrompt, isInstalled, promptToInstall } = usePWAInstall();
+  const location = useLocation();
+  const { isAdmin } = useAdminRole();
+  const { installPrompt, isInstalled, installOutcome, promptToInstall } = usePWAInstall();
+
   const [isStandaloneApp, setIsStandaloneApp] = useState(false);
-  const [floatingDismissed, setFloatingDismissed] = useState(false);
-  const [showGuideModal, setShowGuideModal] = useState(false);
   const [deviceType, setDeviceType] = useState<'ios' | 'android' | 'desktop'>('desktop');
+  const [isInAppBrowser, setIsInAppBrowser] = useState(false);
+  const [checkingPrompt, setCheckingPrompt] = useState(true);
+  const [prompting, setPrompting] = useState(false);
+  const [adminBypassed, setAdminBypassed] = useState(false);
+  const [iosDismissed, setIosDismissed] = useState(false);
 
   useEffect(() => {
-    // 1. Detect device environment
     const ua = navigator.userAgent || '';
     const isIOSDevice = /iPad|iPhone|iPod/.test(ua) && !(window as any).MSStream;
     const isAndroidDevice = /Android/i.test(ua);
+    const inApp = /FBAN|FBAV|Instagram|WhatsApp|Line\/|MicroMessenger|TikTok|Snapchat/i.test(ua);
 
-    if (isIOSDevice) {
-      setDeviceType('ios');
-    } else if (isAndroidDevice) {
-      setDeviceType('android');
-    } else {
-      setDeviceType('desktop');
-    }
+    setDeviceType(isIOSDevice ? 'ios' : isAndroidDevice ? 'android' : 'desktop');
+    setIsInAppBrowser(inApp);
 
-    // 2. Check if running in standalone mode (installed PWA)
-    const checkStandalone = () => {
-      const standalone =
-        window.matchMedia('(display-mode: standalone)').matches ||
-        (window.navigator as any).standalone === true ||
-        document.referrer.includes('android-app://') ||
-        localStorage.getItem('babybites_pwa_installed') === 'true';
-      setIsStandaloneApp(standalone);
-      return standalone;
-    };
+    const standalone =
+      window.matchMedia('(display-mode: standalone)').matches ||
+      window.matchMedia('(display-mode: minimal-ui)').matches ||
+      window.matchMedia('(display-mode: window-controls-overlay)').matches ||
+      (window.navigator as any).standalone === true ||
+      document.referrer.includes('android-app://');
 
-    if (checkStandalone()) return;
+    setIsStandaloneApp(standalone);
 
-    // 3. Short snooze memory (15 minutes instead of 24h, to keep insisting)
-    const snoozeTime = sessionStorage.getItem('babybites_install_snooze');
-    if (snoozeTime) {
-      const elapsed = Date.now() - parseInt(snoozeTime, 10);
-      if (elapsed < 15 * 60 * 1000) {
-        setFloatingDismissed(true);
+    try {
+      if (sessionStorage.getItem('babybites_admin_browser_bypass') === 'true') {
+        setAdminBypassed(true);
       }
-    }
+      if (sessionStorage.getItem('babybites_ios_browser_continue') === 'true') {
+        setIosDismissed(true);
+      }
+    } catch {}
+
+    // Give Chrome up to 1.4s to fire beforeinstallprompt while Service Worker activates
+    const timer = setTimeout(() => setCheckingPrompt(false), 1400);
+    return () => clearTimeout(timer);
   }, [isInstalled]);
 
-  // If already installed and running as standalone app, hide everything
-  if (isStandaloneApp || isInstalled) {
+  // Never block inside the installed PWA or on /admin routes
+  const isAdminRoute = location.pathname.startsWith('/admin');
+  if (isStandaloneApp || isInstalled || isAdminRoute || (isAdmin && adminBypassed)) {
     return null;
   }
 
-  const handleSnooze = (e: React.MouseEvent) => {
-    e.stopPropagation();
-    setFloatingDismissed(true);
+  const handleOneTapInstall = async () => {
+    if (prompting) return;
+    setPrompting(true);
     try {
-      sessionStorage.setItem('babybites_install_snooze', Date.now().toString());
+      const accepted = await promptToInstall();
+      if (accepted) {
+        toast.success('BabyBites installed! Opening app experience...');
+      }
+    } finally {
+      setPrompting(false);
+    }
+  };
+
+  const handleAdminBypass = () => {
+    setAdminBypassed(true);
+    try {
+      sessionStorage.setItem('babybites_admin_browser_bypass', 'true');
     } catch {}
   };
 
-  const handleActionClick = async () => {
-    // Attempt native browser prompt first if supported
-    if (installPrompt) {
-      const accepted = await promptToInstall();
-      if (accepted) {
-        toast.success("🎉 BabyBites added to your device!");
-        setFloatingDismissed(true);
-        return;
-      }
-    }
-
-    // Open step-by-step visual instruction guide for iOS, Android, or Desktop
-    setShowGuideModal(true);
+  const handleOpenInChrome = () => {
+    const cleanUrl = window.location.href.replace(/^https?:\/\//, '');
+    window.location.href = `intent://${cleanUrl}#Intent;scheme=https;package=com.android.chrome;end`;
   };
 
-  return (
-    <>
-      {/* 1. PERSISTENT TOP REMINDER BAR (ALWAYS VISIBLE IN BROWSER) */}
-      <div 
-        role="alert"
-        className="w-full bg-[#1E5E3A] text-white px-3 sm:px-4 py-2 text-xs sm:text-sm font-medium flex items-center justify-between gap-2 shadow-sm z-30 transition-all select-none"
+  // 1. MANDATORY 1-TAP CHROME INSTALL GATE (when Chrome confirms app is not installed yet OR user just dismissed native dialog)
+  if (installPrompt || installOutcome === 'dismissed') {
+    return (
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label="Install BabyBites App"
+        className="fixed inset-0 z-[100] bg-[#FAF9F5] dark:bg-[#0f1411] flex items-center justify-center p-5"
       >
-        <div className="flex items-center gap-2 overflow-hidden truncate">
-          <span className="flex h-2 w-2 rounded-full bg-emerald-400 animate-ping shrink-0" />
-          <span className="truncate">
-            <strong className="font-semibold text-emerald-200">Web Preview:</strong> For the best experience, daily meal alerts &amp; offline recipes, install the app!
-          </span>
-        </div>
-        <button
-          type="button"
-          onClick={handleActionClick}
-          className="inline-flex items-center gap-1.5 px-3 py-1 bg-white hover:bg-emerald-50 active:scale-95 text-[#1E5E3A] font-bold text-xs rounded-full shrink-0 shadow-xs transition-all cursor-pointer"
-        >
-          <Download className="w-3.5 h-3.5" />
-          <span>Install App</span>
-        </button>
-      </div>
-
-      {/* 2. FLOATING INSTALL CARD (POPS UP WITH HARD-CODED DIMENSIONS) */}
-      {!floatingDismissed && (
-        <aside 
-          aria-label="Install BabyBites"
-          style={{
-            maxWidth: '360px',
-            width: 'calc(100vw - 24px)',
-            maxHeight: '180px'
-          }}
-          className="fixed bottom-[74px] sm:bottom-6 left-3 sm:left-auto sm:right-6 z-50 animate-in fade-in slide-in-from-bottom-5 duration-300 font-sans pointer-events-auto"
-        >
-          <div 
-            style={{ maxWidth: '360px' }}
-            className="relative rounded-2xl bg-[#0F172A] border border-slate-800 text-white p-4 shadow-[0_20px_50px_rgba(0,0,0,0.5)] backdrop-blur-md overflow-hidden"
-          >
-            {/* Close 'X' button to snooze for 15m */}
-            <button
-              type="button"
-              onClick={handleSnooze}
-              aria-label="Close"
-              className="absolute top-3 right-3 w-7 h-7 rounded-lg flex items-center justify-center text-slate-400 hover:text-white hover:bg-slate-800 transition-colors z-10 cursor-pointer"
-            >
-              <X className="w-4 h-4" />
-            </button>
-
-            {/* Top row: App Icon + Titles */}
-            <div className="flex items-start gap-3 pr-6">
-              {/* App Icon badge strictly sized so it NEVER blows up */}
-              <div 
-                style={{ 
-                  width: '48px', 
-                  height: '48px', 
-                  minWidth: '48px', 
-                  maxWidth: '48px', 
-                  minHeight: '48px', 
-                  maxHeight: '48px' 
-                }}
-                className="rounded-xl bg-emerald-500 p-1.5 flex items-center justify-center shrink-0 shadow-md overflow-hidden"
-              >
-                <img 
-                  src="/logo.png" 
-                  alt="BabyBites" 
-                  style={{ 
-                    width: '32px', 
-                    height: '32px', 
-                    maxWidth: '32px', 
-                    maxHeight: '32px', 
-                    objectFit: 'contain' 
-                  }}
-                  className="block"
-                  loading="eager"
-                />
-              </div>
-
-              {/* Text content */}
-              <div className="min-w-0 flex-1 pt-0.5">
-                <h3 className="font-bold text-base text-white leading-tight">
-                  Install BabyBites App
-                </h3>
-                <p className="text-xs text-slate-400 mt-1 leading-snug">
-                  Add to home screen for faster, offline access
-                </p>
-              </div>
-            </div>
-
-            {/* Bottom row: Install button + Snooze */}
-            <div className="mt-3.5 pt-0.5 flex items-center gap-3">
-              <Button
-                type="button"
-                size="sm"
-                onClick={handleActionClick}
-                className="rounded-xl bg-white hover:bg-slate-100 text-slate-900 font-bold text-sm px-6 h-9 shadow-sm transition-all active:scale-95 cursor-pointer"
-              >
-                Install
-              </Button>
-
-              <button
-                type="button"
-                onClick={handleSnooze}
-                className="text-slate-400 hover:text-white text-sm font-medium px-2 py-1.5 transition-colors cursor-pointer"
-              >
-                Not now
-              </button>
-            </div>
-          </div>
-        </aside>
-      )}
-
-      {/* 3. STEP-BY-STEP VISUAL INSTRUCTION MODAL */}
-      <InstallGuideDialog 
-        open={showGuideModal} 
-        onOpenChange={setShowGuideModal} 
-        deviceType={deviceType} 
-      />
-    </>
-  );
-};
-
-interface InstallGuideProps {
-  open: boolean;
-  onOpenChange: (open: boolean) => void;
-  deviceType: 'ios' | 'android' | 'desktop';
-}
-
-const InstallGuideDialog: React.FC<InstallGuideProps> = ({ open, onOpenChange, deviceType }) => {
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      <DialogContent className="max-w-md p-6 rounded-[28px] border border-[#EBE8DF] bg-[#FAF9F5] dark:bg-stone-900 text-stone-900 dark:text-stone-100 shadow-2xl font-sans">
-        <DialogHeader className="text-center space-y-2">
-          <div 
-            style={{ width: '56px', height: '56px', minWidth: '56px', minHeight: '56px' }}
-            className="mx-auto rounded-2xl bg-white dark:bg-stone-800 p-2 border border-[#EBE8DF] dark:border-stone-700 shadow-sm flex items-center justify-center overflow-hidden"
-          >
-            <img 
-              src="/logo.png" 
-              alt="BabyBites" 
-              style={{ width: '40px', height: '40px', objectFit: 'contain' }}
+        <div className="w-full max-w-md rounded-[28px] bg-white dark:bg-stone-900 border border-[#EBE8DF] dark:border-stone-800 shadow-2xl p-6 sm:p-8 text-center space-y-5">
+          <div className="mx-auto w-16 h-16 rounded-2xl bg-[#1E5E3A] p-2.5 shadow-md flex items-center justify-center">
+            <img
+              src="/logo.png"
+              alt="BabyBites"
+              className="w-11 h-11 object-contain"
             />
           </div>
-          <DialogTitle className="text-xl sm:text-2xl font-serif font-bold text-stone-950 dark:text-stone-50">
-            Install BabyBites App
-          </DialogTitle>
-          <DialogDescription className="text-xs sm:text-sm text-stone-600 dark:text-stone-300">
-            For the best experience, follow these 3 quick steps on your device:
-          </DialogDescription>
-        </DialogHeader>
 
-        <div className="space-y-3 pt-2">
-          {deviceType === 'ios' && (
-            <>
-              <div className="flex items-start gap-3 p-3 bg-white dark:bg-stone-800 rounded-xl border border-[#EBE8DF] dark:border-stone-700 shadow-2xs">
-                <div className="w-7 h-7 rounded-full bg-[#EAF5EE] dark:bg-emerald-950 text-[#1E5E3A] dark:text-emerald-300 flex items-center justify-center font-bold text-xs shrink-0">
-                  1
-                </div>
-                <div className="text-xs text-stone-800 dark:text-stone-200">
-                  <span className="font-bold block text-sm mb-0.5">Tap the Share Button</span>
-                  In Safari, tap the <strong>Share</strong> button <Share className="w-3.5 h-3.5 inline mx-1 text-blue-600" /> at the bottom of your screen.
-                </div>
-              </div>
+          <div className="space-y-2">
+            <span className="inline-flex items-center gap-1.5 px-3 py-1 rounded-full bg-[#EAF5EE] dark:bg-emerald-950/60 text-[#1E5E3A] dark:text-emerald-300 text-xs font-bold">
+              <Smartphone className="w-3.5 h-3.5" />
+              App Required
+            </span>
+            <h2 className="text-2xl font-serif font-bold text-stone-900 dark:text-white">
+              Install BabyBites App
+            </h2>
+            <p className="text-sm text-stone-600 dark:text-stone-300 leading-relaxed">
+              {installOutcome === 'dismissed'
+                ? 'Tap below to reopen the instant Chrome installer and confirm adding BabyBites to your home screen.'
+                : 'Install BabyBites in one tap for faster loading, offline recipes, and real-time meal notifications.'}
+            </p>
+          </div>
 
-              <div className="flex items-start gap-3 p-3 bg-white dark:bg-stone-800 rounded-xl border border-[#EBE8DF] dark:border-stone-700 shadow-2xs">
-                <div className="w-7 h-7 rounded-full bg-[#EAF5EE] dark:bg-emerald-950 text-[#1E5E3A] dark:text-emerald-300 flex items-center justify-center font-bold text-xs shrink-0">
-                  2
-                </div>
-                <div className="text-xs text-stone-800 dark:text-stone-200">
-                  <span className="font-bold block text-sm mb-0.5">Select "Add to Home Screen"</span>
-                  Scroll down the share menu and tap <strong>Add to Home Screen</strong> <PlusSquare className="w-3.5 h-3.5 inline mx-1 text-stone-700 dark:text-stone-300" />.
-                </div>
-              </div>
-
-              <div className="flex items-start gap-3 p-3 bg-white dark:bg-stone-800 rounded-xl border border-[#EBE8DF] dark:border-stone-700 shadow-2xs">
-                <div className="w-7 h-7 rounded-full bg-[#EAF5EE] dark:bg-emerald-950 text-[#1E5E3A] dark:text-emerald-300 flex items-center justify-center font-bold text-xs shrink-0">
-                  3
-                </div>
-                <div className="text-xs text-stone-800 dark:text-stone-200">
-                  <span className="font-bold block text-sm mb-0.5">Confirm &amp; Launch</span>
-                  Tap <strong>Add</strong> in the top-right corner. The BabyBites app icon will appear on your phone screen!
-                </div>
-              </div>
-            </>
+          {installPrompt ? (
+            <Button
+              type="button"
+              size="lg"
+              onClick={handleOneTapInstall}
+              disabled={prompting}
+              className="w-full h-13 rounded-2xl bg-[#1E5E3A] hover:bg-[#16482c] text-white font-bold text-base shadow-lg active:scale-[0.98] transition-all cursor-pointer"
+            >
+              <Download className="w-5 h-5 mr-2" />
+              {prompting ? 'Opening Chrome Installer...' : 'Install BabyBites App'}
+            </Button>
+          ) : (
+            <div className="space-y-3">
+              <Button
+                type="button"
+                size="lg"
+                onClick={() => window.location.reload()}
+                className="w-full h-12 rounded-2xl bg-[#1E5E3A] hover:bg-[#16482c] text-white font-bold text-sm shadow-md cursor-pointer"
+              >
+                <RotateCw className="w-4 h-4 mr-2" />
+                Reload to Trigger Installer
+              </Button>
+              <p className="text-xs text-stone-500 dark:text-stone-400">
+                Or tap Chrome menu <strong>(⋮)</strong> → <strong>Install app</strong>
+              </p>
+            </div>
           )}
 
-          {deviceType === 'android' && (
-            <>
-              <div className="flex items-start gap-3 p-3 bg-white dark:bg-stone-800 rounded-xl border border-[#EBE8DF] dark:border-stone-700 shadow-2xs">
-                <div className="w-7 h-7 rounded-full bg-[#EAF5EE] dark:bg-emerald-950 text-[#1E5E3A] dark:text-emerald-300 flex items-center justify-center font-bold text-xs shrink-0">
-                  1
-                </div>
-                <div className="text-xs text-stone-800 dark:text-stone-200">
-                  <span className="font-bold block text-sm mb-0.5">Tap the Browser Menu</span>
-                  Tap the three dots <strong>(⋮)</strong> in the top-right corner of Chrome or your browser.
-                </div>
-              </div>
-
-              <div className="flex items-start gap-3 p-3 bg-white dark:bg-stone-800 rounded-xl border border-[#EBE8DF] dark:border-stone-700 shadow-2xs">
-                <div className="w-7 h-7 rounded-full bg-[#EAF5EE] dark:bg-emerald-950 text-[#1E5E3A] dark:text-emerald-300 flex items-center justify-center font-bold text-xs shrink-0">
-                  2
-                </div>
-                <div className="text-xs text-stone-800 dark:text-stone-200">
-                  <span className="font-bold block text-sm mb-0.5">Select "Install App"</span>
-                  Tap <strong>Install app</strong> or <strong>Add to Home screen</strong> in the menu.
-                </div>
-              </div>
-
-              <div className="flex items-start gap-3 p-3 bg-white dark:bg-stone-800 rounded-xl border border-[#EBE8DF] dark:border-stone-700 shadow-2xs">
-                <div className="w-7 h-7 rounded-full bg-[#EAF5EE] dark:bg-emerald-950 text-[#1E5E3A] dark:text-emerald-300 flex items-center justify-center font-bold text-xs shrink-0">
-                  3
-                </div>
-                <div className="text-xs text-stone-800 dark:text-stone-200">
-                  <span className="font-bold block text-sm mb-0.5">Confirm Installation</span>
-                  Tap <strong>Install</strong> to add BabyBites directly to your home screen and app drawer.
-                </div>
-              </div>
-            </>
-          )}
-
-          {deviceType === 'desktop' && (
-            <>
-              <div className="flex items-start gap-3 p-3 bg-white dark:bg-stone-800 rounded-xl border border-[#EBE8DF] dark:border-stone-700 shadow-2xs">
-                <div className="w-7 h-7 rounded-full bg-[#EAF5EE] dark:bg-emerald-950 text-[#1E5E3A] dark:text-emerald-300 flex items-center justify-center font-bold text-xs shrink-0">
-                  1
-                </div>
-                <div className="text-xs text-stone-800 dark:text-stone-200">
-                  <span className="font-bold block text-sm mb-0.5">Check Address Bar</span>
-                  Look at the right side of your browser's address bar at the top of this window.
-                </div>
-              </div>
-
-              <div className="flex items-start gap-3 p-3 bg-white dark:bg-stone-800 rounded-xl border border-[#EBE8DF] dark:border-stone-700 shadow-2xs">
-                <div className="w-7 h-7 rounded-full bg-[#EAF5EE] dark:bg-emerald-950 text-[#1E5E3A] dark:text-emerald-300 flex items-center justify-center font-bold text-xs shrink-0">
-                  2
-                </div>
-                <div className="text-xs text-stone-800 dark:text-stone-200">
-                  <span className="font-bold block text-sm mb-0.5">Click the Install Icon</span>
-                  Click the <strong>Install [⊕]</strong> icon or <strong>Computer icon</strong> in the URL bar.
-                </div>
-              </div>
-
-              <div className="flex items-start gap-3 p-3 bg-white dark:bg-stone-800 rounded-xl border border-[#EBE8DF] dark:border-stone-700 shadow-2xs">
-                <div className="w-7 h-7 rounded-full bg-[#EAF5EE] dark:bg-emerald-950 text-[#1E5E3A] dark:text-emerald-300 flex items-center justify-center font-bold text-xs shrink-0">
-                  3
-                </div>
-                <div className="text-xs text-stone-800 dark:text-stone-200">
-                  <span className="font-bold block text-sm mb-0.5">Open Standalone App</span>
-                  Click <strong>Install</strong> to launch BabyBites in its own clean window without browser tabs!
-                </div>
-              </div>
-            </>
+          {isAdmin && (
+            <button
+              type="button"
+              onClick={handleAdminBypass}
+              className="inline-flex items-center gap-1.5 text-xs text-stone-400 hover:text-stone-700 dark:hover:text-stone-200 underline pt-1 cursor-pointer"
+            >
+              <ShieldCheck className="w-3.5 h-3.5" />
+              Admin: Continue in browser for testing
+            </button>
           )}
         </div>
+      </div>
+    );
+  }
 
-        <Button
-          type="button"
-          onClick={() => onOpenChange(false)}
-          className="w-full mt-2 rounded-full bg-[#1E5E3A] hover:bg-[#16482c] text-white font-bold text-sm h-11"
-        >
-          Got It, Thanks!
-        </Button>
-      </DialogContent>
-    </Dialog>
+  // 2. IN-APP WEBVIEW (WhatsApp / Instagram / Facebook): redirect straight to Chrome for 1-tap install
+  if (isInAppBrowser && deviceType === 'android') {
+    return (
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label="Open in Chrome to Install BabyBites"
+        className="fixed inset-0 z-[100] bg-[#FAF9F5] dark:bg-[#0f1411] flex items-center justify-center p-5"
+      >
+        <div className="w-full max-w-md rounded-[28px] bg-white dark:bg-stone-900 border border-[#EBE8DF] dark:border-stone-800 shadow-2xl p-6 sm:p-8 text-center space-y-5">
+          <div className="mx-auto w-16 h-16 rounded-2xl bg-[#1E5E3A] p-2.5 shadow-md flex items-center justify-center">
+            <img src="/logo.png" alt="BabyBites" className="w-11 h-11 object-contain" />
+          </div>
+          <div className="space-y-2">
+            <h2 className="text-2xl font-serif font-bold text-stone-900 dark:text-white">
+              Open in Chrome to Install
+            </h2>
+            <p className="text-sm text-stone-600 dark:text-stone-300 leading-relaxed">
+              Tap below to open BabyBites in Google Chrome and install the app in one tap.
+            </p>
+          </div>
+          <Button
+            type="button"
+            size="lg"
+            onClick={handleOpenInChrome}
+            className="w-full h-13 rounded-2xl bg-[#1E5E3A] hover:bg-[#16482c] text-white font-bold text-base shadow-lg cursor-pointer"
+          >
+            <ExternalLink className="w-5 h-5 mr-2" />
+            Open in Chrome
+          </Button>
+          {isAdmin && (
+            <button
+              type="button"
+              onClick={handleAdminBypass}
+              className="text-xs text-stone-400 underline cursor-pointer"
+            >
+              Admin: Continue here
+            </button>
+          )}
+        </div>
+      </div>
+    );
+  }
+
+  // 3. iOS SAFARI FALLBACK (Apple WebKit does not support 1-tap beforeinstallprompt)
+  if (deviceType === 'ios' && !iosDismissed) {
+    return (
+      <div
+        role="dialog"
+        aria-modal="true"
+        aria-label="Add BabyBites to iPhone Home Screen"
+        className="fixed inset-0 z-[100] bg-[#FAF9F5] dark:bg-[#0f1411] flex items-center justify-center p-5"
+      >
+        <div className="w-full max-w-md rounded-[28px] bg-white dark:bg-stone-900 border border-[#EBE8DF] dark:border-stone-800 shadow-2xl p-6 text-center space-y-5">
+          <div className="mx-auto w-14 h-14 rounded-2xl bg-[#1E5E3A] p-2 shadow-md flex items-center justify-center">
+            <img src="/logo.png" alt="BabyBites" className="w-10 h-10 object-contain" />
+          </div>
+          <div className="space-y-1.5">
+            <h2 className="text-xl font-serif font-bold text-stone-900 dark:text-white">
+              Add BabyBites to Home Screen
+            </h2>
+            <p className="text-sm text-stone-600 dark:text-stone-300">
+              Tap Safari&apos;s <Share className="w-4 h-4 inline text-blue-600 mx-0.5" /> <strong>Share</strong> button, then choose <PlusSquare className="w-4 h-4 inline mx-0.5" /> <strong>Add to Home Screen</strong>.
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => {
+              setIosDismissed(true);
+              try {
+                sessionStorage.setItem('babybites_ios_browser_continue', 'true');
+              } catch {}
+            }}
+            className="text-xs text-stone-500 hover:text-stone-800 dark:text-stone-400 underline cursor-pointer"
+          >
+            Continue in Safari
+          </button>
+        </div>
+      </div>
+    );
+  }
+
+  // 4. While waiting 1.4s for Chrome's beforeinstallprompt or if user already has PWA installed on phone & opened a link in Chrome:
+  if (checkingPrompt) {
+    return null;
+  }
+
+  return (
+    <div
+      role="alert"
+      className="w-full bg-[#1E5E3A] text-white px-3 sm:px-4 py-2 text-xs font-medium flex items-center justify-between gap-2 shadow-sm z-30"
+    >
+      <span className="truncate">
+        Using browser mode — open the installed <strong>BabyBites App</strong> from your home screen for meal alerts.
+      </span>
+      <button
+        type="button"
+        onClick={() => window.location.reload()}
+        className="inline-flex items-center gap-1 px-2.5 py-1 bg-white text-[#1E5E3A] font-bold text-[11px] rounded-full shrink-0 cursor-pointer"
+      >
+        <Download className="w-3 h-3" />
+        <span>Install</span>
+      </button>
+    </div>
   );
 };
 

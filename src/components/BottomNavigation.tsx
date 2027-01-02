@@ -1,11 +1,10 @@
 import { Link, useLocation } from "react-router-dom";
-import { Home, BookOpen, Calendar, Users, TrendingUp } from "lucide-react";
+import { Home, BookOpen, Calendar, Users } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { forwardRef, RefObject, useState } from "react";
 import { useBabyProfiles } from "@/hooks/useBabyProfiles";
 import { BabyQuickSwitcherSheet } from "@/components/baby/BabyQuickSwitcherSheet";
 import { useCommunityNotifications } from "@/hooks/useCommunityNotifications";
-import { useFeatureRelease } from "@/hooks/useFeatureRelease";
 
 interface NavItem {
   to: string;
@@ -13,18 +12,11 @@ interface NavItem {
   label: string;
 }
 
-const stagedNavItems: NavItem[] = [
+const mainNavItems: NavItem[] = [
   { to: "/", icon: Home, label: "Home" },
   { to: "/recipes", icon: BookOpen, label: "Recipes" },
   { to: "/planner", icon: Calendar, label: "Planner" },
   { to: "/community", icon: Users, label: "Community" },
-];
-
-const legacyNavItems: NavItem[] = [
-  { to: "/", icon: Home, label: "Home" },
-  { to: "/planner", icon: Calendar, label: "Planner" },
-  { to: "/community", icon: Users, label: "Community" },
-  { to: "/growth", icon: TrendingUp, label: "Tracker" },
 ];
 
 interface BottomNavigationProps {
@@ -40,8 +32,6 @@ const BottomNavigation = forwardRef<HTMLElement, BottomNavigationProps>(
     const { activeBaby, babies } = useBabyProfiles();
     const [switcherOpen, setSwitcherOpen] = useState(false);
     const { unreadCount: communityUnread } = useCommunityNotifications();
-    const { isStagingEnabled } = useFeatureRelease();
-    const mainNavItems = isStagingEnabled ? stagedNavItems : legacyNavItems;
 
     const isActive = (path: string) => {
       if (path === "/") return location.pathname === "/";

@@ -27,7 +27,6 @@ import {
   notifyCommunityActivity,
   renderTextWithMentions,
 } from "@/services/communityNotifyService";
-import { useFeatureRelease } from "@/hooks/useFeatureRelease";
 import { 
   getDeletedPostIds, 
   deletePostGlobally 
@@ -123,7 +122,6 @@ const INITIAL_AUTHOR_FOLLOWERS: Record<string, number> = {
 
 export const Community: React.FC = () => {
   const [searchParams, setSearchParams] = useSearchParams();
-  const { isStagingEnabled } = useFeatureRelease();
   const { unreadCount: communityUnread, summary: notificationSummary, markAllAsRead } = useCommunityNotifications();
   const [currentUserEmail, setCurrentUserEmail] = useState<string | null>(null);
   const [currentUserId, setCurrentUserId] = useState<string>("guest");
@@ -731,12 +729,10 @@ export const Community: React.FC = () => {
   }, [searchParams, posts]);
 
   const toggleComments = async (postId: string) => {
-    if (isStagingEnabled) {
-      const target = posts.find((p) => p.id === postId) || null;
-      if (target) {
-        setActiveCommentsPost(target);
-        return;
-      }
+    const target = posts.find((p) => p.id === postId) || null;
+    if (target) {
+      setActiveCommentsPost(target);
+      return;
     }
     const nextState = !expandedComments[postId];
     setExpandedComments((prev) => ({ ...prev, [postId]: nextState }));
@@ -1381,124 +1377,69 @@ export const Community: React.FC = () => {
                   </div>
                 )}
 
-                {/* 6. Social Comments Preview (Admin staging) or legacy inline comments */}
-                {isStagingEnabled ? (
-                  <div className="px-4 pb-3">
-                    {postComments.slice(-2).length > 0 && (
-                      <div className="space-y-1 mb-1.5">
-                        {postComments.slice(-2).map((c) => (
-                          <div
-                            key={c.id}
-                            onClick={() => setActiveCommentsPost(post)}
-                            className="text-xs leading-snug cursor-pointer hover:opacity-85"
-                          >
-                            <span className="font-bold text-gray-900 dark:text-stone-100 mr-1.5">{c.author_name}</span>
-                            <span className="text-gray-700 dark:text-stone-300">{renderTextWithMentions(c.content)}</span>
-                          </div>
-                        ))}
-                      </div>
-                    )}
+                {/* 6. Social Comments Preview + Full Comments Drawer Trigger */}
+                <div className="px-4 pb-3">
+                  {postComments.slice(-2).length > 0 && (
+                    <div className="space-y-1 mb-1.5">
+                      {postComments.slice(-2).map((c) => (
+                        <div
+                          key={c.id}
+                          onClick={() => setActiveCommentsPost(post)}
+                          className="text-xs leading-snug cursor-pointer hover:opacity-85"
+                        >
+                          <span className="font-bold text-gray-900 dark:text-stone-100 mr-1.5">{c.author_name}</span>
+                          <span className="text-gray-700 dark:text-stone-300">{renderTextWithMentions(c.content)}</span>
+                        </div>
+                      ))}
+                    </div>
+                  )}
 
-                    {(post.comments_count > 0 || postComments.length > 0) && (
+                  {(post.comments_count > 0 || postComments.length > 0) && (
+                    <button
+                      type="button"
+                      onClick={() => setActiveCommentsPost(post)}
+                      className="text-xs text-stone-500 dark:text-stone-400 hover:text-[#1E5E3A] dark:hover:text-emerald-400 font-semibold mb-2 block cursor-pointer"
+                    >
+                      View all {Math.max(post.comments_count, postComments.length)}{" "}
+                      {Math.max(post.comments_count, postComments.length) === 1 ? "comment" : "comments"}
+                    </button>
+                  )}
+
+                  <form
+                    onSubmit={(e) => {
+                      e.preventDefault();
+                      handleSendComment(post);
+                    }}
+                    className="flex items-center gap-2 pt-1.5 border-t border-[#EBE8DF]/50 dark:border-stone-800/50"
+                  >
+                    <MentionInput
+                      mode="input"
+                      placeholder="Add a comment... use @ to mention or @all"
+                      value={currentReply}
+                      onChange={(val) =>
+                        setReplyInputByPost((prev) => ({ ...prev, [post.id]: val }))
+                      }
+                      members={communityMembers}
+                      onTaggedMember={(m) =>
+                        setExplicitTagsByPost((prev) => ({
+                          ...prev,
+                          [post.id]: [...(prev[post.id] || []), m],
+                        }))
+                      }
+                      onSubmit={() => handleSendComment(post)}
+                      className="w-full text-xs bg-transparent border-0 text-gray-800 dark:text-stone-200 placeholder-gray-400 dark:placeholder-stone-500 focus:outline-none py-1 px-0"
+                    />
+                    {currentReply.trim() && (
                       <button
-                        type="button"
-                        onClick={() => setActiveCommentsPost(post)}
-                        className="text-xs text-stone-500 dark:text-stone-400 hover:text-[#1E5E3A] dark:hover:text-emerald-400 font-semibold mb-2 block cursor-pointer"
+                        type="submit"
+                        disabled={isPostingReply}
+                        className="text-xs font-bold text-[#1E5E3A] dark:text-emerald-400 hover:opacity-80 transition-opacity disabled:opacity-50 shrink-0"
                       >
-                        View all {Math.max(post.comments_count, postComments.length)}{" "}
-                        {Math.max(post.comments_count, postComments.length) === 1 ? "comment" : "comments"}
+                        {isPostingReply ? "..." : "Post"}
                       </button>
                     )}
-
-                    <form
-                      onSubmit={(e) => {
-                        e.preventDefault();
-                        handleSendComment(post);
-                      }}
-                      className="flex items-center gap-2 pt-1.5 border-t border-[#EBE8DF]/50 dark:border-stone-800/50"
-                    >
-                      <MentionInput
-                        mode="input"
-                        placeholder="Add a comment... use @ to mention or @all"
-                        value={currentReply}
-                        onChange={(val) =>
-                          setReplyInputByPost((prev) => ({ ...prev, [post.id]: val }))
-                        }
-                        members={communityMembers}
-                        onTaggedMember={(m) =>
-                          setExplicitTagsByPost((prev) => ({
-                            ...prev,
-                            [post.id]: [...(prev[post.id] || []), m],
-                          }))
-                        }
-                        onSubmit={() => handleSendComment(post)}
-                        className="w-full text-xs bg-transparent border-0 text-gray-800 dark:text-stone-200 placeholder-gray-400 dark:placeholder-stone-500 focus:outline-none py-1 px-0"
-                      />
-                      {currentReply.trim() && (
-                        <button
-                          type="submit"
-                          disabled={isPostingReply}
-                          className="text-xs font-bold text-[#1E5E3A] dark:text-emerald-400 hover:opacity-80 transition-opacity disabled:opacity-50 shrink-0"
-                        >
-                          {isPostingReply ? "..." : "Post"}
-                        </button>
-                      )}
-                    </form>
-                  </div>
-                ) : (
-                  <div className="px-4 pb-3">
-                    {post.comments_count > 0 && (
-                      <button
-                        onClick={() => toggleComments(post.id)}
-                        className="text-xs text-gray-500 dark:text-stone-400 hover:text-gray-700 font-medium mb-2 block"
-                      >
-                        {isExpanded
-                          ? "Hide comments"
-                          : `View all ${post.comments_count} ${post.comments_count === 1 ? "comment" : "comments"}`}
-                      </button>
-                    )}
-                    {isExpanded && (
-                      <div className="space-y-2 mb-3 bg-gray-50/70 dark:bg-stone-900/50 p-3 rounded-2xl border border-gray-100 dark:border-stone-800/60 max-h-48 overflow-y-auto no-scrollbar">
-                        {postComments.length === 0 ? (
-                          <p className="text-[11px] text-gray-400 dark:text-stone-500 italic">No comments yet. Be the first to cheer this mom!</p>
-                        ) : (
-                          postComments.map((c) => (
-                            <div key={c.id} className="text-xs">
-                              <span className="font-bold text-gray-900 dark:text-stone-200 mr-1.5">{c.author_name}</span>
-                              <span className="text-gray-700 dark:text-stone-300">{c.content}</span>
-                            </div>
-                          ))
-                        )}
-                      </div>
-                    )}
-                    <form
-                      onSubmit={(e) => {
-                        e.preventDefault();
-                        handleSendComment(post);
-                      }}
-                      className="flex items-center gap-2 pt-1 border-t border-[#EBE8DF]/50 dark:border-stone-800/50"
-                    >
-                      <input
-                        type="text"
-                        placeholder="Add a comment with love..."
-                        value={currentReply}
-                        onChange={(e) =>
-                          setReplyInputByPost((prev) => ({ ...prev, [post.id]: e.target.value }))
-                        }
-                        className="flex-1 text-xs bg-transparent border-0 text-gray-800 dark:text-stone-200 placeholder-gray-400 dark:placeholder-stone-500 focus:outline-none focus:ring-0 py-1 px-0"
-                      />
-                      {currentReply.trim() && (
-                        <button
-                          type="submit"
-                          disabled={isPostingReply}
-                          className="text-xs font-bold text-[#0095F6] hover:text-[#1877F2] transition-colors disabled:opacity-50"
-                        >
-                          {isPostingReply ? "..." : "Post"}
-                        </button>
-                      )}
-                    </form>
-                  </div>
-                )}
+                  </form>
+                </div>
               </article>
             );
           })

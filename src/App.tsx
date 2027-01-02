@@ -34,13 +34,11 @@ import { BadgeCelebrationModal } from "@/components/gamification/BadgeCelebratio
 import { BadgeDetailModal } from "@/components/gamification/BadgeDetailModal";
 import { SubscriptionPaywallModal } from "@/components/subscription/SubscriptionPaywallModal";
 import { NotificationPromptModal } from "@/components/NotificationPromptModal";
-import { useFeatureRelease } from "@/hooks/useFeatureRelease";
 
 // Eagerly imported core navigation tabs and pages for INSTANT switching without white screen delay
 import Recipes from "./pages/Recipes";
 import MealPlanner from "./pages/MealPlanner";
 import Community from "./pages/Community";
-import GrowthTracker from "./pages/GrowthTracker";
 import Profile from "./pages/Profile";
 import PantryHelper from "./pages/PantryHelper";
 import FoodAnalyzer from "./pages/FoodAnalyzer";
@@ -81,7 +79,6 @@ const FULLSCREEN_ROUTES = ["/onboarding", "/first-day"];
 
 const AppContent = () => {
   const location = useLocation();
-  const { isStagingEnabled } = useFeatureRelease();
   
   // Check if current route should be fullscreen (no header/bottom nav)
   const isFullscreenRoute = FULLSCREEN_ROUTES.includes(location.pathname);
@@ -119,7 +116,7 @@ const AppContent = () => {
       <WhatsAppButton />
       <BirthdayCelebrationModal />
       <SmartInstallBanner />
-      {!isFullscreenRoute && !isAdminRoute && isStagingEnabled && <NotificationPromptModal />}
+      {!isFullscreenRoute && !isAdminRoute && <NotificationPromptModal />}
       <main className="flex-1 w-full max-w-full overflow-x-hidden min-w-0">
         <Suspense fallback={<PageLoader />}>
           <Routes>
@@ -139,7 +136,7 @@ const AppContent = () => {
           <Route path="/ingredient-swap" element={<IngredientSwap />} />
           <Route path="/advice" element={<Advice />} />
           <Route path="/bonus" element={<Bonus />} />
-          <Route path="/growth" element={isStagingEnabled ? <Navigate to="/" replace /> : <GrowthTracker />} />
+          <Route path="/growth" element={<Navigate to="/" replace />} />
           <Route path="/scanner" element={<FoodAnalyzer />} />
           <Route path="/settings" element={<Settings />} />
           <Route path="/install" element={<Install />} />
